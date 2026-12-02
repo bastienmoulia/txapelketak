@@ -63,15 +63,9 @@ export const aiTimeSlots = onCall({ region: 'europe-west1' }, async (request) =>
   }
 
   // Verify admin token
-  const usersSnapshot = await db
-    .collection('users')
-    .where('refTournament', '==', tournamentRef)
-    .where('token', '==', token)
-    .where('role', '==', 'admin')
-    .limit(1)
-    .get();
+  const userSnap = await tournamentRef.collection('users').doc(token).get();
 
-  if (usersSnapshot.empty) {
+  if (!userSnap.exists || userSnap.get('role') !== 'admin') {
     throw new HttpsError('permission-denied', 'You do not have permission to perform this action');
   }
 

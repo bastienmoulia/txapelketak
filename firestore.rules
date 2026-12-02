@@ -2,7 +2,12 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Firestore rules allow operations but validation done in app + future Cloud Functions
+    // Access model:
+    // - Everyone can read tournament data (public URL, no account).
+    // - Admins/organizers open a private URL containing a secret token. The app signs them in
+    //   anonymously and writes tournaments/{id}/sessions/{uid} = { token }. Writes are only
+    //   allowed when that session points to an existing tournaments/{id}/users/{token} document.
+    // - Tokens are document IDs: they can be fetched when known, but never listed publicly.
 
     function isValidTournamentStatus(value) {
       return value == 'waitingValidation'
@@ -14,78 +19,143 @@ service cloud.firestore {
       return value == 'admin' || value == 'organizer';
     }
 
+    function tournamentPath(tournamentId) {
+      return /databases/$(database)/documents/tournaments/$(tournamentId);
+    }
+
+    function userPath(tournamentId, token) {
+      return /databases/$(database)/documents/tournaments/$(tournamentId)/users/$(token);
+    }
+
+    function sessionPath(tournamentId) {
+      return /databases/$(database)/documents/tournaments/$(tournamentId)/sessions/$(request.auth.uid);
+    }
+
+    function isMember(tournamentId) {
+      return request.auth != null
+        && exists(sessionPath(tournamentId))
+        && exists(userPath(tournamentId, get(sessionPath(tournamentId)).data.token));
+    }
+
+    function isAdmin(tournamentId) {
+      return isMember(tournamentId)
+        && get(userPath(tournamentId, get(sessionPath(tournamentId)).data.token)).data.role == 'admin';
+    }
+
+    // The creator of a tournament may create its first admin until the tournament is validated.
+    function canBootstrapAdmin(tournamentId) {
+      let tournament = get(tournamentPath(tournamentId));
+      return request.auth != null
+        && tournament.data.get('createdBy', null) == request.auth.uid
+        && tournament.data.status == 'waitingValidation'
+        && request.resource.data.role == 'admin';
+    }
+
+    function isValidTournament(data) {
+      return data.name is string
+        && data.description is string
+        && isValidTournamentStatus(data.status)
+        && data.createdAt is string;
+    }
+
+    function isValidUser(tournamentId, userId, data) {
+      return data.keys().hasOnly(['refTournament', 'username', 'email', 'token', 'role'])
+        && data.username is string
+        && data.email is string
+        && data.token is string
+        && data.token == userId
+        && data.token.size() >= 20
+        && data.refTournament == tournamentPath(tournamentId)
+        && isValidRole(data.role);
+    }
+
     match /tournaments/{tournamentId} {
       allow get, list: if true;
 
-      allow create: if request.resource.data.name is string
-        && request.resource.data.description is string
-        && isValidTournamentStatus(request.resource.data.status)
-        && request.resource.data.createdAt is string;
+      allow create: if request.auth != null
+        && isValidTournament(request.resource.data)
+        && request.resource.data.status == 'waitingValidation'
+        && request.resource.data.createdBy == request.auth.uid;
 
-      allow update: if request.resource.data.name is string
-        && request.resource.data.description is string
-        && isValidTournamentStatus(request.resource.data.status)
-        && request.resource.data.createdAt is string;
+      allow update: if isAdmin(tournamentId)
+        && isValidTournament(request.resource.data)
+        && request.resource.data.get('createdBy', null) == resource.data.get('createdBy', null);
 
       // Deletion handled by Cloud Function (deleteTournament) with admin token verification
       allow delete: if false;
 
+      match /users/{userId} {
+        // Reading a single user requires knowing its token (the document ID).
+        allow get: if true;
+        allow list: if isAdmin(tournamentId);
+
+        allow create: if isValidUser(tournamentId, userId, request.resource.data)
+          && (isAdmin(tournamentId) || canBootstrapAdmin(tournamentId));
+
+        allow update: if isAdmin(tournamentId)
+          && isValidUser(tournamentId, userId, request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['username', 'email', 'role']);
+
+        allow delete: if isAdmin(tournamentId);
+      }
+
+      match /sessions/{uid} {
+        allow get, delete: if request.auth != null && request.auth.uid == uid;
+
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['token'])
+          && request.resource.data.token is string
+          && exists(userPath(tournamentId, request.resource.data.token));
+      }
+
       match /teams/{teamId} {
         allow get, list: if true;
-        allow create, update: if request.resource.data.name is string;
-        allow delete: if true;
+        allow create, update: if isMember(tournamentId)
+          && request.resource.data.name is string;
+        allow delete: if isMember(tournamentId);
       }
 
       match /series/{serieId} {
         allow get, list: if true;
-        allow create, update: if request.resource.data.name is string;
-        allow delete: if true;
+        allow create, update: if isMember(tournamentId)
+          && request.resource.data.name is string;
+        allow delete: if isMember(tournamentId);
 
         match /poules/{pouleId} {
           allow get, list: if true;
-          allow create, update: if request.resource.data.name is string
+          allow create, update: if isMember(tournamentId)
+            && request.resource.data.name is string
             && request.resource.data.refTeams is list;
-          allow delete: if true;
+          allow delete: if isMember(tournamentId);
 
           match /games/{gameId} {
             allow get, list: if true;
-            allow create, delete: if true;
-            allow update: if true;
+            allow create, update, delete: if isMember(tournamentId);
           }
         }
 
         match /playoffs/{playoffId} {
           allow get, list: if true;
-          allow create, update: if request.resource.data.name is string
+          allow create, update: if isMember(tournamentId)
+            && request.resource.data.name is string
             && request.resource.data.orderedTeamRefs is list;
-          allow delete: if true;
+          allow delete: if isMember(tournamentId);
 
           match /games/{gameId} {
             allow get, list: if true;
-            allow create, delete: if true;
-            allow update: if true;
+            allow create, update, delete: if isMember(tournamentId);
           }
         }
       }
 
       match /timeSlots/{timeSlotId} {
         allow get, list: if true;
-        allow create, update: if request.resource.data.date is timestamp;
-        allow delete: if true;
+        allow create, update: if isMember(tournamentId)
+          && request.resource.data.date is timestamp;
+        allow delete: if isMember(tournamentId);
       }
-    }
-
-    match /users/{userId} {
-      allow get, list: if true;
-
-      allow create: if request.resource.data.refTournament is path
-        && request.resource.data.username is string
-        && request.resource.data.email is string
-        && request.resource.data.token is string
-        && request.resource.data.token.size() >= 20
-        && isValidRole(request.resource.data.role);
-
-      allow update, delete: if true;
     }
 
     match /{document=**} {

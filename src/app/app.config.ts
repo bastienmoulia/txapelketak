@@ -8,6 +8,7 @@ import Aura from '@primeuix/themes/aura';
 import { definePreset } from '@primeuix/themes';
 import { getApp, initializeApp, provideFirebaseApp } from '@angular/fire/app';
 import { getAnalytics, provideAnalytics } from '@angular/fire/analytics';
+import { connectAuthEmulator, getAuth, provideAuth } from '@angular/fire/auth';
 import { connectFirestoreEmulator, getFirestore, provideFirestore } from '@angular/fire/firestore';
 import { connectFunctionsEmulator, getFunctions, provideFunctions } from '@angular/fire/functions';
 import { environment } from '../environments/environment';
@@ -72,6 +73,19 @@ export const appConfig: ApplicationConfig = {
       }
 
       return functions;
+    }),
+    provideAuth(() => {
+      const auth = getAuth(getApp());
+
+      if (environment.useAuthEmulator) {
+        try {
+          connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+        } catch (error) {
+          console.warn('Could not connect to Auth emulator', error);
+        }
+      }
+
+      return auth;
     }),
     provideFirestore(() => {
       const firestore = getFirestore(getApp(), environment.firestoreDatabase);

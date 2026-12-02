@@ -11,7 +11,6 @@ import {
   Firestore,
   getDoc,
   getDocs,
-  limit,
   query,
   runTransaction,
   setDoc,
@@ -20,6 +19,7 @@ import {
   writeBatch,
   where,
 } from '@angular/fire/firestore';
+import { Auth, signInAnonymously } from '@angular/fire/auth';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { map, Observable, of, throwError } from 'rxjs';
 import { Tournament, TournamentStatus, User } from '../../home/tournament.interface';
@@ -59,6 +59,7 @@ export interface UpdateGameOptions {
 export class FirebaseService {
   private firestore = inject(Firestore, { optional: true });
   private functions = inject(Functions, { optional: true });
+  private auth = inject(Auth, { optional: true });
   private environmentInjector = inject(EnvironmentInjector);
 
   isAvailable(): boolean {
@@ -97,31 +98,51 @@ export class FirebaseService {
     );
   }
 
+  /**
+   * Signs the browser in anonymously (no visible account) so that security rules can link
+   * write operations to the secret token of the private URL.
+   */
+  async ensureSignedIn(): Promise<string> {
+    if (!this.auth) {
+      throw new Error('Auth unavailable');
+    }
+
+    return runInInjectionContext(this.environmentInjector, async () => {
+      await this.auth!.authStateReady();
+      if (this.auth!.currentUser) {
+        return this.auth!.currentUser.uid;
+      }
+      console.debug('[Auth] signInAnonymously');
+      const credential = await signInAnonymously(this.auth!);
+      return credential.user.uid;
+    });
+  }
+
   async getUserByTournamentAndToken(tournamentId: string, token: string): Promise<User | null> {
     console.debug(`[Firestore] getUserByTournamentAndToken: tournamentId=${tournamentId}`);
     if (!this.firestore) {
       return null;
     }
 
-    const tournamentRef = doc(this.firestore, 'tournaments', tournamentId);
+    const userRef = doc(this.firestore, 'tournaments', tournamentId, 'users', token);
     const snapshot = await runInInjectionContext(this.environmentInjector, async () => {
-      console.debug(`[Firestore] getDocs: querying users by refTournament and token`);
-      const usersQuery = query(
-        collection(this.firestore!, 'users'),
-        where('refTournament', '==', tournamentRef),
-        where('token', '==', token),
-        limit(1),
-      );
-      return getDocs(usersQuery);
+      console.debug(`[Firestore] getDoc: tournament user by token`);
+      return getDoc(userRef);
     });
 
-    if (snapshot.empty) {
+    if (!snapshot.exists()) {
       console.debug(`[Firestore] getUserByTournamentAndToken: no user found`);
       return null;
     }
 
+    const uid = await this.ensureSignedIn();
+    await runInInjectionContext(this.environmentInjector, async () => {
+      console.debug(`[Firestore] setDoc: tournament session`);
+      await setDoc(doc(this.firestore!, 'tournaments', tournamentId, 'sessions', uid), { token });
+    });
+
     console.debug(`[Firestore] getUserByTournamentAndToken: user found`);
-    return { ...(snapshot.docs[0].data() as User), ref: snapshot.docs[0].ref };
+    return { ...(snapshot.data() as User), ref: snapshot.ref };
   }
 
   async getTournamentById(tournamentId: string): Promise<Tournament | null> {
@@ -276,9 +297,10 @@ export class FirebaseService {
       return null;
     }
 
+    const createdBy = await this.ensureSignedIn();
     const docRef = await runInInjectionContext(this.environmentInjector, async () => {
       console.debug(`[Firestore] addDoc: tournaments`);
-      return addDoc(collection(this.firestore!, 'tournaments'), tournament);
+      return addDoc(collection(this.firestore!, 'tournaments'), { ...tournament, createdBy });
     });
     return docRef;
   }
@@ -289,10 +311,18 @@ export class FirebaseService {
       return null;
     }
 
-    return runInInjectionContext(this.environmentInjector, async () => {
-      console.debug(`[Firestore] addDoc: users`);
-      return addDoc(collection(this.firestore!, 'users'), user);
+    const userRef = doc(user.refTournament, 'users', user.token);
+    await runInInjectionContext(this.environmentInjector, async () => {
+      console.debug(`[Firestore] setDoc: tournament user`);
+      await setDoc(userRef, {
+        refTournament: user.refTournament,
+        username: user.username,
+        email: user.email,
+        token: user.token,
+        role: user.role,
+      });
     });
+    return userRef;
   }
 
   async getUsersByTournament(tournamentRef: DocumentReference): Promise<User[]> {
@@ -302,10 +332,8 @@ export class FirebaseService {
     }
 
     const snapshot = await runInInjectionContext(this.environmentInjector, async () => {
-      console.debug(`[Firestore] getDocs: querying users by refTournament`);
-      return getDocs(
-        query(collection(this.firestore!, 'users'), where('refTournament', '==', tournamentRef)),
-      );
+      console.debug(`[Firestore] getDocs: tournament users`);
+      return getDocs(collection(tournamentRef, 'users'));
     });
     return snapshot.docs.map((d) => ({ ...(d.data() as User), ref: d.ref }));
   }

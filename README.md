@@ -129,23 +129,24 @@ Cela lance :
 
 ## Scripts
 
-| Commande                  | Description                         |
-| ------------------------- | ----------------------------------- |
-| `npm start`               | App Angular + Firestore Emulator    |
-| `npm run serve`           | App Angular seule                   |
-| `npm run serve:test`      | App avec configuration test         |
-| `npm run serve:prod`      | App avec configuration production   |
-| `npm run build`           | Build de production                 |
-| `npm run build:test`      | Build avec configuration test       |
-| `npm run watch`           | Build en mode watch                 |
-| `npm run test`            | Tests unitaires (Vitest)            |
-| `npm run test:coverage`   | Tests avec couverture de code       |
-| `npm run lint`            | Linting (ESLint)                    |
-| `npm run e2e`             | Tests end-to-end (Playwright)       |
-| `npm run e2e:ui`          | Tests E2E avec interface Playwright |
-| `npm run emulators`       | Démarre Firestore Emulator          |
-| `npm run emulators:stop`  | Stoppe les émulateurs               |
-| `npm run emulators:reset` | Redémarre les émulateurs            |
+| Commande                  | Description                                         |
+| ------------------------- | --------------------------------------------------- |
+| `npm start`               | App Angular + Firestore Emulator                    |
+| `npm run serve`           | App Angular seule                                   |
+| `npm run serve:test`      | App avec configuration test                         |
+| `npm run serve:prod`      | App avec configuration production                   |
+| `npm run build`           | Build de production                                 |
+| `npm run build:test`      | Build avec configuration test                       |
+| `npm run watch`           | Build en mode watch                                 |
+| `npm run test`            | Tests unitaires (Vitest)                            |
+| `npm run test:coverage`   | Tests avec couverture de code                       |
+| `npm run lint`            | Linting (ESLint)                                    |
+| `npm run e2e`             | Tests end-to-end (Playwright)                       |
+| `npm run e2e:ui`          | Tests E2E avec interface Playwright                 |
+| `npm run test:rules`      | Tests des règles Firestore (émulateur)              |
+| `npm run emulators`       | Démarre les émulateurs Auth, Firestore et Functions |
+| `npm run emulators:stop`  | Stoppe les émulateurs                               |
+| `npm run emulators:reset` | Redémarre les émulateurs                            |
 
 ## Tests
 
@@ -163,6 +164,11 @@ Cela lance :
 - **Parallélisation** : activée (`fullyParallel: true`)
 - **Rapports** : HTML + captures d'écran et vidéos en cas d'échec
 - **Lancement** : `npm run e2e` ou `npm run e2e:ui`
+
+### Tests des règles Firestore
+
+- **Outil** : `@firebase/rules-unit-testing` + Vitest (`firestore.rules.test.ts`)
+- **Lancement** : `npm run test:rules` (démarre l'émulateur Firestore automatiquement)
 
 ## Qualité & CI/CD
 
@@ -204,7 +210,8 @@ Tournament
 ├── Series[]
 │   └── Poules[]
 │       └── Games[]
-├── Users[] (admin/organizer avec token)
+├── Users[] (admin/organizer, l'ID du document est le token)
+├── Sessions[] (uid anonyme → token, privé)
 └── TimeSlots[]
 ```
 
@@ -219,16 +226,22 @@ Tournament
 ### Règles Firestore
 
 - Définies dans `firestore.rules` et chargées via `firebase.json`.
-- Lectures publiques sur les tournois et collections enfants.
-- Écritures contrôlées par validation de schéma (types, statuts, champs requis).
-- Tokens utilisateur avec minimum 20 caractères.
-- Rôles : `admin` et `organizer`.
+- Lectures publiques sur les tournois et collections enfants (URL publique, sans compte).
+- Les tokens sont les IDs des documents `tournaments/{id}/users/{token}` : lisibles si on connaît le token, jamais listables publiquement.
+- À l'ouverture de l'URL privée, l'app se connecte en **authentification anonyme** Firebase (invisible pour l'utilisateur) et écrit `tournaments/{id}/sessions/{uid} = { token }`.
+- Toute écriture exige une session pointant vers un utilisateur existant du tournoi ; la gestion des utilisateurs et du tournoi est réservée au rôle `admin`.
+- Supprimer un utilisateur révoque immédiatement ses droits.
+- Le créateur d'un tournoi peut créer le premier admin tant que le tournoi est en `waitingValidation`.
 
-Déploiement des règles :
+Prérequis : activer le fournisseur **Anonyme** dans Firebase Console → Authentication → Sign-in method.
+
+Déploiement des règles (base par défaut, puis base `test`) :
 
 ```bash
 firebase deploy --only firestore:rules
 ```
+
+La base `test` (E2E) a ses propres règles : les publier aussi depuis la console Firebase (Firestore → base `test` → Règles) avec le contenu de `firestore.rules`.
 
 ## Ressources
 

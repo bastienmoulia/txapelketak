@@ -7,6 +7,7 @@ export interface Tournament {
   status: TournamentStatus;
   createdAt: string;
   matchDurationMinutes?: number;
+  createdBy?: string;
 }
 
 export interface User {

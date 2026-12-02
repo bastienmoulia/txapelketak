@@ -74,7 +74,7 @@ export class FirebaseService {
     }
 
     const tournamentsRef = collection(this.firestore, 'tournaments');
-    const q = query(tournamentsRef, where('status', '!=', 'waitingValidation'));
+    const q = query(tournamentsRef, where('status', 'in', ['ongoing', 'archived']));
 
     return collectionSnapshots(q).pipe(
       map((snapshots) =>
@@ -231,6 +231,7 @@ export class FirebaseService {
   async getCollectionFromDocumentRef(
     ref: DocumentReference,
     collectionName: string,
+    visibleOnly = false,
   ): Promise<
     {
       data: unknown;
@@ -238,9 +239,13 @@ export class FirebaseService {
     }[]
   > {
     console.debug(`[Firestore] getCollectionFromDocumentRef: collectionName=${collectionName}`);
+    const collectionRef = collection(ref, collectionName);
+    const source = visibleOnly
+      ? query(collectionRef, where('hiddenFromVisitors', '==', false))
+      : collectionRef;
     const collectionSnapshot = await runInInjectionContext(this.environmentInjector, async () => {
       console.debug(`[Firestore] getDocs: collection ${collectionName}`);
-      return getDocs(collection(ref, collectionName));
+      return getDocs(source);
     });
     const collectionData = collectionSnapshot.docs.map((doc) => ({
       data: doc.data() as unknown,
@@ -253,12 +258,17 @@ export class FirebaseService {
   watchCollectionFromDocumentRef(
     ref: DocumentReference,
     collectionName: string,
+    visibleOnly = false,
   ): Observable<{ data: unknown; ref: DocumentReference }[]> {
     console.debug(`[Firestore] watchCollectionFromDocumentRef: ${ref.path}/${collectionName}`);
     if (!this.firestore) {
       return of([]);
     }
-    return collectionSnapshots(collection(ref, collectionName)).pipe(
+    const collectionRef = collection(ref, collectionName);
+    const source = visibleOnly
+      ? query(collectionRef, where('hiddenFromVisitors', '==', false))
+      : collectionRef;
+    return collectionSnapshots(source).pipe(
       map((snapshots) =>
         snapshots.map((snap) => ({
           data: snap.data(),
@@ -483,10 +493,7 @@ export class FirebaseService {
     hiddenFromVisitors = false,
   ): Promise<void> {
     console.debug(`[Firestore] updatePouleInSerie: ${name}`);
-    await runInInjectionContext(this.environmentInjector, async () => {
-      console.debug(`[Firestore] updateDoc: poule`);
-      await updateDoc(pouleRef, { name, hiddenFromVisitors });
-    });
+    await this.updatePhaseVisibility(pouleRef, { name, hiddenFromVisitors }, hiddenFromVisitors);
   }
 
   async deletePouleFromSerie(pouleRef: DocumentReference): Promise<void> {
@@ -565,9 +572,32 @@ export class FirebaseService {
     hiddenFromVisitors = false,
   ): Promise<void> {
     console.debug(`[Firestore] updatePlayoffInSerie: ${name}`);
+    await this.updatePhaseVisibility(playoffRef, { name, hiddenFromVisitors }, hiddenFromVisitors);
+  }
+
+  private async updatePhaseVisibility(
+    phaseRef: DocumentReference,
+    phaseData: Record<string, unknown>,
+    hiddenFromVisitors: boolean,
+  ): Promise<void> {
+    if (!this.firestore) {
+      throw new Error('Firestore unavailable');
+    }
+
+    const games = await runInInjectionContext(this.environmentInjector, () =>
+      getDocs(collection(phaseRef, 'games')),
+    );
+    if (games.size > 499) {
+      throw new Error('Cannot change phase visibility when it contains more than 499 games');
+    }
+
     await runInInjectionContext(this.environmentInjector, async () => {
-      console.debug(`[Firestore] updateDoc: playoff`);
-      await updateDoc(playoffRef, { name, hiddenFromVisitors });
+      const batch = writeBatch(this.firestore!);
+      batch.update(phaseRef, phaseData);
+      for (const game of games.docs) {
+        batch.update(game.ref, { hiddenFromVisitors });
+      }
+      await batch.commit();
     });
   }
 
@@ -603,6 +633,7 @@ export class FirebaseService {
           matchNumber,
           name: `${getPlayoffRoundKey(roundSize)} ${matchNumber}`,
           isBye: false,
+          hiddenFromVisitors,
         };
 
         if (roundSize === bracketSize) {
@@ -635,9 +666,13 @@ export class FirebaseService {
   ): Promise<DocumentReference> {
     console.debug(`[Firestore] addGameToPoule: adding game`);
     const gameDocRef = doc(collection(pouleRef, 'games'));
+    const pouleSnapshot = await runInInjectionContext(this.environmentInjector, () =>
+      getDoc(pouleRef),
+    );
     const data: Record<string, unknown> = {
       refTeam1: gameData.refTeam1,
       refTeam2: gameData.refTeam2,
+      hiddenFromVisitors: pouleSnapshot.data()?.['hiddenFromVisitors'] === true,
     };
     if (gameData.scoreTeam1 != null) data['scoreTeam1'] = gameData.scoreTeam1;
     if (gameData.scoreTeam2 != null) data['scoreTeam2'] = gameData.scoreTeam2;
@@ -933,7 +968,11 @@ export class FirebaseService {
           }
 
           const gameDocRef = doc(collection(pouleDocRef, 'games'));
-          const gameData: Record<string, unknown> = { refTeam1, refTeam2 };
+          const gameData: Record<string, unknown> = {
+            refTeam1,
+            refTeam2,
+            hiddenFromVisitors: yamlPoule.hiddenFromVisitors === true,
+          };
           if (yamlGame.score1 != null) gameData['scoreTeam1'] = yamlGame.score1;
           if (yamlGame.score2 != null) gameData['scoreTeam2'] = yamlGame.score2;
           if (yamlGame.date != null) gameData['date'] = new Date(yamlGame.date);
@@ -982,6 +1021,7 @@ export class FirebaseService {
             matchNumber: yamlGame.matchNumber,
             name: `${getPlayoffRoundKey(yamlGame.roundSize)} ${yamlGame.matchNumber}`,
             isBye: yamlGame.isBye === true,
+            hiddenFromVisitors: yamlPlayoff.hiddenFromVisitors === true,
           };
 
           const refTeam1 = yamlGame.team1 ? teamIdMap.get(yamlGame.team1) : undefined;

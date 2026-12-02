@@ -243,6 +243,20 @@ firebase deploy --only firestore:rules
 
 La base `test` (E2E) a ses propres règles : les publier aussi depuis la console Firebase (Firestore → base `test` → Règles) avec le contenu de `firestore.rules`.
 
+### Migration des utilisateurs (ancien format)
+
+Les anciens utilisateurs (collection racine `users`) doivent être copiés dans `tournaments/{id}/users/{token}` pour que les liens admin existants continuent de fonctionner :
+
+```bash
+gcloud auth application-default login
+cd functions
+npm run migrate:users                          # simulation, n'écrit rien
+npm run migrate:users -- --apply               # copie les utilisateurs
+npm run migrate:users -- --apply --delete-old  # copie + supprime l'ancienne collection
+```
+
+Ajouter `--database=test` pour la base `test`. Le script est idempotent.
+
 ## Ressources
 
 - Angular : https://angular.dev

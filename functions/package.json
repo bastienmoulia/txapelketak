@@ -5,8 +5,10 @@
     "build": "tsc",
     "build:watch": "tsc --watch"
   },
+  "packageManager": "pnpm@12.25.1",
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "pnpm": "12.25.1"
   },
   "main": "lib/index.js",
   "dependencies": {

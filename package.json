@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "concurrently \"npm run serve\" \"npm run emulators\"",
+    "start": "concurrently \"pnpm run serve\" \"pnpm run emulators\"",
     "serve": "ng serve -o",
     "serve:test": "ng serve -o --configuration test",
     "serve:prod": "ng serve -o --configuration production",
@@ -15,16 +15,16 @@
     "lint": "ng lint",
     "e2e": "ng e2e",
     "e2e:ui": "ng e2e --ui",
-    "emulators": "npx firebase emulators:start --only firestore,functions --import=.firebase/emulator-data --export-on-exit",
+    "emulators": "firebase emulators:start --only firestore,functions --import=.firebase/emulator-data --export-on-exit",
     "emulators:stop": "pkill -f \"firebase emulators:start\" || true; pkill -f \"cloud-firestore-emulator.*txapelketak-ac529\" || true; pkill -f \"/emulators/ui-v.*server.mjs\" || true",
-    "emulators:reset": "npm run emulators:stop && npm run emulators",
-    "functions:install": "cd functions && npm install",
-    "functions:build": "cd functions && npm run build",
-    "functions:deploy": "npm run functions:build && npx firebase deploy --only functions",
-    "ncu": "npx npm-check-updates -i"
+    "emulators:reset": "pnpm run emulators:stop && pnpm run emulators",
+    "functions:install": "pnpm --dir functions install",
+    "functions:build": "pnpm --dir functions run build",
+    "functions:deploy": "pnpm run functions:build && firebase deploy --only functions",
+    "ncu": "pnpm dlx npm-check-updates -i"
   },
   "private": true,
-  "packageManager": "npm@11.17.0",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
     "node": ">=24.15.0"
   },
@@ -52,6 +52,8 @@
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "^2.6.1",
     "@analogjs/vitest-angular": "^2.6.1",
+    "@angular-devkit/architect": "0.2200.3",
+    "@angular-devkit/core": "22.0.3",
     "@angular/build": "^22.0.3",
     "@angular/cli": "^22.0.3",
     "@angular/compiler-cli": "^22.0.2",
@@ -67,6 +69,7 @@
     "concurrently": "^10.0.3",
     "eslint": "^10.5.0",
     "firebase-tools": "^15.22.0",
+    "jsonc-parser": "3.3.1",
     "ngxtension-plugin": "^7.2.0",
     "playwright": "^1.61.0",
     "playwright-ng-schematics": "^22.0.0",

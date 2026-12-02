@@ -1,0 +1,12 @@
+autoInstallPeers: false
+
+allowBuilds:
+  '@firebase/util': true
+  '@parcel/watcher': true
+  esbuild: true
+  fsevents: true
+  lmdb: true
+  msgpackr-extract: true
+  nx: true
+  protobufjs: true
+  re2: true

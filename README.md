@@ -250,6 +250,22 @@ Tournament
 - Les comptes admin déjà migrés depuis l'ancienne collection `users` doivent être vérifiés manuellement par comparaison avec des liens admin de confiance.
 - Le créateur d'un tournoi peut créer le premier admin tant que le tournoi est en `waitingValidation`.
 
+#### Matrice des droits
+
+| Action                                                                    | Visiteur | Organisateur | Admin |
+| ------------------------------------------------------------------------- | :------: | :----------: | :---: |
+| Voir un tournoi publié, ses équipes et ses créneaux                       |    ✅    |      ✅      |  ✅   |
+| Voir un tournoi en attente de validation, ou les phases et matchs masqués |    ❌    |      ✅      |  ✅   |
+| Saisir le score, la date, les arbitres et le commentaire d'un match       |    ❌    |      ✅      |  ✅   |
+| Faire avancer un vainqueur en phase finale                                |    ❌    |      ✅      |  ✅   |
+| Changer les équipes d'un match (hors avancement) ou l'exempt              |    ❌    |      ❌      |  ✅   |
+| Créer ou supprimer des matchs                                             |    ❌    |      ❌      |  ✅   |
+| Gérer les équipes, séries, poules, phases finales et créneaux             |    ❌    |      ❌      |  ✅   |
+| Masquer ou afficher une phase aux visiteurs                               |    ❌    |      ❌      |  ✅   |
+| Modifier le tournoi (nom, description, statut)                            |    ❌    |      ❌      |  ✅   |
+| Gérer les utilisateurs et les liens d'accès                               |    ❌    |      ❌      |  ✅   |
+| Supprimer le tournoi                                                      |    ❌    |      ❌      |  ✅   |
+
 Prérequis : activer le fournisseur **Anonyme** dans Firebase Console → Authentication → Sign-in method.
 
 Déploiement des règles (base par défaut, puis base `test`) :

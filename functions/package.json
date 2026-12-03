@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "build": "tsc",
-    "build:watch": "tsc --watch"
+    "build:watch": "tsc --watch",
+    "migrate:users": "node scripts/migrate-users.mjs"
   },
   "packageManager": "pnpm@12.25.1",
   "engines": {

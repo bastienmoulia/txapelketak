@@ -12,32 +12,6 @@ interface DeleteTournamentData {
   databaseId?: string;
 }
 
-const BATCH_SIZE = 450;
-
-async function deleteDocsInBatches(
-  db: FirebaseFirestore.Firestore,
-  docs: FirebaseFirestore.QueryDocumentSnapshot[],
-): Promise<void> {
-  for (let i = 0; i < docs.length; i += BATCH_SIZE) {
-    const chunk = docs.slice(i, i + BATCH_SIZE);
-    const batch = db.batch();
-    chunk.forEach((doc) => batch.delete(doc.ref));
-    await batch.commit();
-  }
-}
-
-async function deleteCollection(
-  db: FirebaseFirestore.Firestore,
-  ref: FirebaseFirestore.DocumentReference,
-  collectionName: string,
-): Promise<void> {
-  const snapshot = await ref.collection(collectionName).get();
-  if (snapshot.docs.length === 0) {
-    return;
-  }
-  await deleteDocsInBatches(db, snapshot.docs);
-}
-
 export const deleteTournament = onCall<DeleteTournamentData>(
   { region: 'europe-west1' },
   async (request) => {
@@ -63,61 +37,18 @@ export const deleteTournament = onCall<DeleteTournamentData>(
     }
 
     // Verify that the token belongs to an admin user for this tournament
-    const usersSnapshot = await db
-      .collection('users')
-      .where('refTournament', '==', tournamentRef)
-      .where('token', '==', token)
-      .where('role', '==', 'admin')
-      .limit(1)
-      .get();
+    const userSnap = await tournamentRef.collection('users').doc(token).get();
 
-    if (usersSnapshot.empty) {
+    if (!userSnap.exists || userSnap.get('role') !== 'admin') {
       throw new HttpsError(
         'permission-denied',
         'You do not have permission to delete this tournament',
       );
     }
 
-    // Cascading deletion
-
-    // 1. Delete all users associated with this tournament
-    const allUsersSnapshot = await db
-      .collection('users')
-      .where('refTournament', '==', tournamentRef)
-      .get();
-
-    if (allUsersSnapshot.docs.length > 0) {
-      await deleteDocsInBatches(db, allUsersSnapshot.docs);
-    }
-
-    // 2. Delete all teams
-    await deleteCollection(db, tournamentRef, 'teams');
-
-    // 3. Delete all series with nested poules/playoffs and their games
-    const seriesSnapshot = await tournamentRef.collection('series').get();
-    for (const serieDoc of seriesSnapshot.docs) {
-      // Delete poules and their games
-      const poulesSnapshot = await serieDoc.ref.collection('poules').get();
-      for (const pouleDoc of poulesSnapshot.docs) {
-        await deleteCollection(db, pouleDoc.ref, 'games');
-        await pouleDoc.ref.delete();
-      }
-
-      // Delete playoffs and their games
-      const playoffsSnapshot = await serieDoc.ref.collection('playoffs').get();
-      for (const playoffDoc of playoffsSnapshot.docs) {
-        await deleteCollection(db, playoffDoc.ref, 'games');
-        await playoffDoc.ref.delete();
-      }
-
-      await serieDoc.ref.delete();
-    }
-
-    // 4. Delete all time slots
-    await deleteCollection(db, tournamentRef, 'timeSlots');
-
-    // 5. Delete the tournament document itself
-    await tournamentRef.delete();
+    // Cascading deletion of the tournament and all its subcollections
+    // (users, sessions, teams, series, poules, playoffs, games, time slots)
+    await db.recursiveDelete(tournamentRef);
 
     return { success: true };
   },

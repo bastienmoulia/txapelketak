@@ -98,14 +98,23 @@ e2e/                         # Tests end-to-end Playwright
 
 ## Prérequis
 
-- Node.js (version LTS recommandée)
-- npm
+- Node.js >= 24.15
+- pnpm 12.25.1 (via Corepack ou installé séparément)
 - Firebase CLI (optionnel, recommandé pour l'émulation locale)
 
 ## Installation
 
+Si Corepack est installé, activez-le avec `corepack enable`, puis :
+
 ```bash
-npm ci
+pnpm install --frozen-lockfile
+```
+
+Pour utiliser les Firebase Functions en local ou les déployer :
+
+```bash
+pnpm run functions:install --frozen-lockfile
+pnpm run functions:build
 ```
 
 ## Lancement en local
@@ -113,40 +122,42 @@ npm ci
 ### Frontend seul
 
 ```bash
-npm run serve
+pnpm run serve
 ```
 
-### Frontend + Firestore Emulator
+### Frontend + émulateurs Firebase
 
 ```bash
-npm start
+pnpm start
 ```
 
 Cela lance :
 
 - l'application Angular sur `http://localhost:4200`
+- l'émulateur Auth sur le port `9099`
 - l'émulateur Firestore sur le port `8080` avec import/export local de données
+- l'émulateur Functions sur le port `5001`
 
 ## Scripts
 
-| Commande                  | Description                                         |
-| ------------------------- | --------------------------------------------------- |
-| `npm start`               | App Angular + Firestore Emulator                    |
-| `npm run serve`           | App Angular seule                                   |
-| `npm run serve:test`      | App avec configuration test                         |
-| `npm run serve:prod`      | App avec configuration production                   |
-| `npm run build`           | Build de production                                 |
-| `npm run build:test`      | Build avec configuration test                       |
-| `npm run watch`           | Build en mode watch                                 |
-| `npm run test`            | Tests unitaires (Vitest)                            |
-| `npm run test:coverage`   | Tests avec couverture de code                       |
-| `npm run lint`            | Linting (ESLint)                                    |
-| `npm run e2e`             | Tests end-to-end (Playwright)                       |
-| `npm run e2e:ui`          | Tests E2E avec interface Playwright                 |
-| `npm run test:rules`      | Tests des règles Firestore (émulateur)              |
-| `npm run emulators`       | Démarre les émulateurs Auth, Firestore et Functions |
-| `npm run emulators:stop`  | Stoppe les émulateurs                               |
-| `npm run emulators:reset` | Redémarre les émulateurs                            |
+| Commande                   | Description                                         |
+| -------------------------- | --------------------------------------------------- |
+| `pnpm start`               | App Angular + émulateurs Firebase                   |
+| `pnpm run serve`           | App Angular seule                                   |
+| `pnpm run serve:test`      | App avec configuration test                         |
+| `pnpm run serve:prod`      | App avec configuration production                   |
+| `pnpm run build`           | Build de production                                 |
+| `pnpm run build:test`      | Build avec configuration test                       |
+| `pnpm run watch`           | Build en mode watch                                 |
+| `pnpm run test`            | Tests unitaires (Vitest)                            |
+| `pnpm run test:coverage`   | Tests avec couverture de code                       |
+| `pnpm run lint`            | Linting (ESLint)                                    |
+| `pnpm run e2e`             | Tests end-to-end (Playwright)                       |
+| `pnpm run e2e:ui`          | Tests E2E avec interface Playwright                 |
+| `pnpm run test:rules`      | Tests des règles Firestore (émulateur)              |
+| `pnpm run emulators`       | Démarre les émulateurs Auth, Firestore et Functions |
+| `pnpm run emulators:stop`  | Stoppe les émulateurs                               |
+| `pnpm run emulators:reset` | Redémarre les émulateurs                            |
 
 ## Tests
 
@@ -155,7 +166,7 @@ Cela lance :
 - **Runner** : Vitest avec `@analogjs/vitest-angular`
 - **Environnement** : navigateur Playwright (Chromium)
 - **Couverture** : Istanbul (formats text, html, lcov)
-- **Lancement** : `npm run test` ou `npm run test:coverage`
+- **Lancement** : `pnpm run test` ou `pnpm run test:coverage`
 
 ### Tests end-to-end
 
@@ -163,14 +174,17 @@ Cela lance :
 - **Navigateur** : Chromium (Firefox et WebKit disponibles en CI merge)
 - **Parallélisation** : activée (`fullyParallel: true`)
 - **Rapports** : HTML + captures d'écran et vidéos en cas d'échec
-- **Lancement** : `npm run e2e` ou `npm run e2e:ui`
+- **Lancement** : `pnpm run e2e` ou `pnpm run e2e:ui`
+- **CI des pull requests** : Playwright utilise la configuration Angular `development` avec les émulateurs Firebase Auth, Firestore et Functions, sans dépendre de la base distante `test`.
 
 ### Tests des règles Firestore
 
 - **Outil** : `@firebase/rules-unit-testing` + Vitest (`firestore.rules.test.ts`)
-- **Lancement** : `npm run test:rules` (démarre l'émulateur Firestore automatiquement)
+- **Lancement** : `pnpm run test:rules` (démarre l'émulateur Firestore automatiquement)
 
 ## Qualité & CI/CD
+
+Firebase Hosting charge Angular DevKit et `jsonc-parser` depuis le projet : ces dépendances sont déclarées explicitement pour pnpm.
 
 ### Pull Requests
 
@@ -240,7 +254,7 @@ Prérequis : activer le fournisseur **Anonyme** dans Firebase Console → Authen
 Déploiement des règles (base par défaut, puis base `test`) :
 
 ```bash
-firebase deploy --only firestore:rules
+pnpm exec firebase deploy --only firestore:rules
 ```
 
 La base `test` (E2E) a ses propres règles : les publier aussi depuis la console Firebase (Firestore → base `test` → Règles) avec le contenu de `firestore.rules`.
@@ -249,6 +263,9 @@ Les anciennes poules, phases finales et matchs auxquels le champ `hiddenFromVisi
 
 ```bash
 cd functions
+pnpm run migrate:users                      # simulation, n'écrit rien
+pnpm run migrate:users --apply              # copie les utilisateurs
+pnpm run migrate:users --apply --delete-old # copie + supprime l'ancienne collection
 npm run migrate:phase-visibility                         # simulation
 npm run migrate:phase-visibility -- --apply              # normalise les indicateurs manquants ou incohérents
 ```

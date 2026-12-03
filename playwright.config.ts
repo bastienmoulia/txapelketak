@@ -56,7 +56,7 @@ export default defineConfig({
 
   /* Start dev server automatically when not launched via ng e2e */
   webServer: {
-    command: 'npm run serve:test -- --no-open --port 4299',
+    command: 'pnpm run serve:test --no-open --port 4299',
     url: 'http://localhost:4299',
     reuseExistingServer: true,
     timeout: 120_000,

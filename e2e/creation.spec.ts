@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { AdminPage } from './pages/admin.page';
+import { TournamentBasePage } from './pages/tournament-base.page';
 import { TournamentListPage } from './pages/tournament-list.page';
 import { TournamentNewPage } from './pages/tournament-new.page';
 
@@ -107,13 +108,17 @@ test.describe.serial('Tournament creation', () => {
       // Extract tournament ID from admin URL (format: /tournaments/[id]/[token])
       const match = adminUrl.match(/\/tournaments\/([^/]+)\//);
       const tournamentId = match?.[1];
-      expect(tournamentId).toBeTruthy();
+      if (!tournamentId) throw new Error('Missing tournament ID in admin URL');
 
-      // Navigate to public tournament URL
-      await page.goto(`/tournaments/${tournamentId}`);
+      const basePage = new TournamentBasePage(page);
+      await basePage.gotoPublic(tournamentId);
+      await basePage.waitForLoad();
 
-      // Verify validation warning is displayed
-      await expect(page.getByTestId('validation-section')).toBeVisible();
+      await expect(page.getByRole('heading', { name: tournamentName })).toBeVisible();
+      await expect(basePage.isWaitingValidation()).toHaveText(
+        "L'administrateur doit valider ce tournoi avant qu'il puisse être visible. Merci de votre patience.",
+      );
+      await expect(page.getByRole('tab')).toHaveCount(0);
     });
 
     await test.step('visit admin URL to validate tournament', async () => {

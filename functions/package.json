@@ -6,8 +6,10 @@
     "build:watch": "tsc --watch",
     "migrate:phase-visibility": "node scripts/migrate-phase-visibility.mjs"
   },
+  "packageManager": "pnpm@12.25.1",
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "pnpm": "12.25.1"
   },
   "main": "lib/index.js",
   "dependencies": {

@@ -14,20 +14,35 @@ jobs:
       FIREBASE_CLI_EXPERIMENTS: webframeworks
     steps:
       - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 'lts/*'
-          cache: npm
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            functions/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium
       - name: Lint
-        run: npm run lint
+        run: pnpm run lint
       - name: Test
-        run: npm run test -- --watch=false
+        run: pnpm run test --watch=false
+      - name: Build Firebase Functions for E2E
+        run: |
+          pnpm run functions:install --frozen-lockfile
+          pnpm run functions:build
       - name: E2E
-        run: npm run e2e
+        run: >-
+          pnpm exec firebase emulators:exec --non-interactive --only auth,firestore,functions
+          --project txapelketak-ac529
+          'pnpm run e2e --dev-server-target=txapelketak:serve:development --port=4299'
       - name: Upload E2E Report
         if: always()
         uses: actions/upload-artifact@v4

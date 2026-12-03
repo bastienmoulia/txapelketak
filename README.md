@@ -199,12 +199,12 @@ Firebase Hosting charge Angular DevKit et `jsonc-parser` depuis le projet : ces 
 
 ### Pull Requests
 
-- **`pr-lint-test.yml`** : lint + tests unitaires + tests E2E + rapport Playwright (artifact 30 jours)
+- **`pr-lint-test.yml`** : lint + tests unitaires + tests des règles Firestore + tests E2E + rapport Playwright (artifact 30 jours)
 - **`firebase-hosting-pull-request.yml`** : build + déploiement preview Firebase
 
 ### Merge sur `main`
 
-- **`firebase-hosting-merge.yml`** : lint + tests unitaires + E2E + build + déploiement live Firebase
+- **`firebase-hosting-merge.yml`** : lint + tests unitaires + E2E + tests des règles Firestore + build + déploiement des règles Firestore (bases `(default)` et `test`) + déploiement live Firebase
 
 ### Déploiement manuel des Firebase Functions
 
@@ -257,18 +257,35 @@ Tournament
 - Un lien privé contient un jeton qui donne les droits de son rôle. Ne le partagez qu'avec le destinataire prévu.
 - À l'ouverture du lien privé, l'application utilise **Firebase Authentication en mode anonyme** et associe la session Firebase au jeton du tournoi, sans inscription. La liste des accès est réservée aux admins.
 - Les écritures de gestion nécessitent un accès encore valide. Seul un admin peut gérer les accès ou modifier la configuration du tournoi. Supprimer un accès révoque les droits associés, y compris pour les sessions existantes.
+- Seuls les admins gèrent la structure du tournoi (équipes, séries, phases, créneaux, création et suppression de matchs). Les organisateurs peuvent modifier les résultats, la date, l'arbitrage et le commentaire des matchs existants, et faire avancer une équipe en phase finale.
 - À la création d'un tournoi, son créateur peut initialiser l'accès admin tant que le tournoi est en attente de validation.
 - Les poules et phases finales disposent d'un indicateur `hiddenFromVisitors`, répercuté sur leurs matchs. Les migrations de données ne font pas partie de l'installation ni du déploiement courant.
 
+#### Matrice des droits
+
+| Action                                                                    | Visiteur | Organisateur | Admin |
+| ------------------------------------------------------------------------- | :------: | :----------: | :---: |
+| Voir un tournoi publié, ses équipes et ses créneaux                       |    ✅    |      ✅      |  ✅   |
+| Voir un tournoi en attente de validation, ou les phases et matchs masqués |    ❌    |      ✅      |  ✅   |
+| Saisir le score, la date, les arbitres et le commentaire d'un match       |    ❌    |      ✅      |  ✅   |
+| Faire avancer un vainqueur en phase finale                                |    ❌    |      ✅      |  ✅   |
+| Changer les équipes d'un match (hors avancement) ou l'exempt              |    ❌    |      ❌      |  ✅   |
+| Créer ou supprimer des matchs                                             |    ❌    |      ❌      |  ✅   |
+| Gérer les équipes, séries, poules, phases finales et créneaux             |    ❌    |      ❌      |  ✅   |
+| Masquer ou afficher une phase aux visiteurs                               |    ❌    |      ❌      |  ✅   |
+| Modifier le tournoi (nom, description, statut)                            |    ❌    |      ❌      |  ✅   |
+| Gérer les utilisateurs et les liens d'accès                               |    ❌    |      ❌      |  ✅   |
+| Supprimer le tournoi                                                      |    ❌    |      ❌      |  ✅   |
+
 Prérequis : activer le fournisseur **Anonyme** dans Firebase Console → Authentication → Sign-in method.
 
-Déploiement des règles de la base par défaut :
+Les règles sont déployées automatiquement sur les bases `(default)` et `test` à chaque merge sur `main` (déclarées dans `firebase.json`). Déploiement manuel si besoin :
 
 ```bash
 pnpm exec firebase deploy --only firestore:rules
 ```
 
-Lors d'une modification des règles, synchronisez aussi la base distante `test` depuis la console Firebase (Firestore → base `test` → Règles) avec le contenu de `firestore.rules`.
+Le compte de service GitHub Actions (`FIREBASE_SERVICE_ACCOUNT_TXAPELKETAK_AC529`) doit avoir le rôle **Firebase Rules Admin** (ou équivalent).
 
 ## Ressources
 

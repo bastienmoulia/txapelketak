@@ -90,6 +90,7 @@ async function seed(status = 'ongoing'): Promise<void> {
       name: 'Visible',
       hiddenFromVisitors: false,
       orderedTeamRefs: [],
+      size: 4,
     });
     await setDoc(hiddenPlayoffRef, {
       name: 'Hidden',
@@ -99,6 +100,11 @@ async function seed(status = 'ongoing'): Promise<void> {
     await setDoc(doc(visiblePlayoffRef, 'games', 'game1'), {
       score1: 3,
       hiddenFromVisitors: false,
+      roundSize: 2,
+    });
+    await setDoc(doc(visiblePlayoffRef, 'games', 'firstRound'), {
+      hiddenFromVisitors: false,
+      roundSize: 4,
     });
     await setDoc(doc(hiddenPlayoffRef, 'games', 'game1'), {
       score1: 4,
@@ -305,29 +311,55 @@ describe('write access', () => {
     await assertFails(getDoc(doc(db(), 'tournaments', TOURNAMENT_ID, 'sessions', 'admin')));
   });
 
-  it('lets an organizer manage games data but not users', async () => {
+  it('lets an organizer edit match results and advance a playoff team without changing structure', async () => {
     await seed();
     await openSession('orga', ORGANIZER_TOKEN);
     const firestore = db('orga');
+    const tournament = doc(firestore, 'tournaments', TOURNAMENT_ID);
+    const series = doc(tournament, 'series', 'serie1');
+    const poule = doc(series, 'poules', 'visible');
+    const playoff = doc(series, 'playoffs', 'visible');
+    const pouleGame = doc(poule, 'games', 'game1');
+    const playoffGame = doc(playoff, 'games', 'game1');
+    const team = doc(tournament, 'teams', 'team1');
     await assertSucceeds(
-      setDoc(doc(firestore, 'tournaments', TOURNAMENT_ID, 'teams', 'x'), { name: 'X' }),
+      updateDoc(pouleGame, {
+        refTeam1: null,
+        refTeam2: null,
+        isBye: false,
+        scoreTeam1: 10,
+        scoreTeam2: 8,
+        date: new Date(),
+        referees: ['Referee'],
+        comment: 'Result confirmed',
+        scoreHistory: [],
+      }),
     );
+    await assertSucceeds(updateDoc(playoffGame, { refTeam1: team }));
+    await assertFails(updateDoc(pouleGame, { refTeam1: team }));
+    await assertFails(updateDoc(doc(playoff, 'games', 'firstRound'), { refTeam1: team }));
+    await assertFails(updateDoc(playoffGame, { refTeam1: null }));
+    await assertFails(updateDoc(playoffGame, { isBye: true }));
+    await assertFails(updateDoc(playoffGame, { roundSize: 16 }));
+    await assertFails(updateDoc(playoffGame, { hiddenFromVisitors: true }));
+    await assertFails(updateDoc(poule, { hiddenFromVisitors: true }));
+    await assertFails(updateDoc(playoff, { hiddenFromVisitors: true }));
+    await assertFails(updateDoc(series, { name: 'Renamed' }));
+    await assertFails(updateDoc(team, { name: 'Renamed' }));
+    await assertFails(deleteDoc(team));
+    await assertFails(deleteDoc(pouleGame));
+    await assertFails(deleteDoc(playoffGame));
     await assertFails(
-      setDoc(
-        doc(
-          firestore,
-          'tournaments',
-          TOURNAMENT_ID,
-          'series',
-          'serie1',
-          'poules',
-          'visible',
-          'games',
-          'missing-visibility',
-        ),
-        { scoreTeam1: 1 },
-      ),
+      setDoc(doc(poule, 'games', 'new'), { hiddenFromVisitors: false, scoreTeam1: 1 }),
     );
+    await assertFails(setDoc(doc(playoff, 'games', 'new'), { hiddenFromVisitors: false }));
+    await assertFails(setDoc(doc(tournament, 'timeSlots', 'new'), { date: new Date() }));
+  });
+
+  it('lets an organizer neither list users nor manage access or tournament settings', async () => {
+    await seed();
+    await openSession('orga', ORGANIZER_TOKEN);
+    const firestore = db('orga');
     await assertFails(getDocs(collection(firestore, 'tournaments', TOURNAMENT_ID, 'users')));
     await assertFails(
       setDoc(
@@ -358,17 +390,24 @@ describe('write access', () => {
     await assertSucceeds(updateDoc(doc(firestore, 'tournaments', TOURNAMENT_ID), { name: 'New' }));
   });
 
-  it('revokes access when the user is deleted', async () => {
+  it('revokes known links and existing sessions after an admin token is replaced', async () => {
     await seed();
-    await openSession('orga', ORGANIZER_TOKEN);
+    await openSession('admin', ADMIN_TOKEN);
+    const replacement = 'replacement-admin-token-0123456789abcdef';
     await testEnv.withSecurityRulesDisabled(async (context) => {
-      await deleteDoc(
-        doc(context.firestore(), 'tournaments', TOURNAMENT_ID, 'users', ORGANIZER_TOKEN),
-      );
+      const firestore = context.firestore();
+      const users = collection(firestore, 'tournaments', TOURNAMENT_ID, 'users');
+      const batch = writeBatch(firestore);
+      batch.set(doc(users, replacement), userData(firestore, replacement));
+      batch.delete(doc(users, ADMIN_TOKEN));
+      await batch.commit();
     });
-    await assertFails(
-      setDoc(doc(db('orga'), 'tournaments', TOURNAMENT_ID, 'teams', 'x'), { name: 'X' }),
-    );
+    const firestore = db('admin');
+    const tournament = doc(firestore, 'tournaments', TOURNAMENT_ID);
+    await assertFails(updateDoc(tournament, { name: 'Revoked session' }));
+    await assertFails(setDoc(doc(tournament, 'sessions', 'admin'), { token: ADMIN_TOKEN }));
+    await openSession('admin', replacement);
+    await assertSucceeds(updateDoc(tournament, { name: 'Replacement session' }));
   });
 });
 

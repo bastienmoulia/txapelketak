@@ -34,6 +34,8 @@ jobs:
         run: pnpm run lint
       - name: Test
         run: pnpm run test --watch=false
+      - name: Test Firestore rules
+        run: pnpm run test:rules
       - name: Build Firebase Functions for E2E
         run: |
           pnpm run functions:install --frozen-lockfile

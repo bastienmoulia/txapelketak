@@ -110,36 +110,38 @@ export const PoulesStore = signalStore(
       if (gameSubscriptionMap.has(poule.ref.id)) {
         return;
       }
-      const sub = firebaseService.watchCollectionFromDocumentRef(poule.ref, 'games').subscribe({
-        next: (items) => {
-          const games: Game[] = items.map((item) => {
-            const data = item.data as Partial<Game>;
-            return {
-              ...data,
-              ref: item.ref,
-              date: firebaseService.parseFirestoreDate(data.date),
-              scoreHistory: firebaseService.parseGameScoreHistory(data.scoreHistory),
-            } as Game;
-          });
-          patchState(store, {
-            series: store.series().map((s) => ({
-              ...s,
-              poules: (s.poules ?? []).map((p) =>
-                p.ref.id === poule.ref.id ? { ...p, games } : p,
-              ),
-            })),
-            error: null,
-          });
-        },
-        error: (err: unknown) => {
-          patchState(store, {
-            error: err instanceof Error ? err.message : 'Unable to watch games',
-          });
-        },
-        complete: () => {
-          gameSubscriptionMap.delete(poule.ref.id);
-        },
-      });
+      const sub = firebaseService
+        .watchCollectionFromDocumentRef(poule.ref, 'games', shouldHidePhaseFromVisitors())
+        .subscribe({
+          next: (items) => {
+            const games: Game[] = items.map((item) => {
+              const data = item.data as Partial<Game>;
+              return {
+                ...data,
+                ref: item.ref,
+                date: firebaseService.parseFirestoreDate(data.date),
+                scoreHistory: firebaseService.parseGameScoreHistory(data.scoreHistory),
+              } as Game;
+            });
+            patchState(store, {
+              series: store.series().map((s) => ({
+                ...s,
+                poules: (s.poules ?? []).map((p) =>
+                  p.ref.id === poule.ref.id ? { ...p, games } : p,
+                ),
+              })),
+              error: null,
+            });
+          },
+          error: (err: unknown) => {
+            patchState(store, {
+              error: err instanceof Error ? err.message : 'Unable to watch games',
+            });
+          },
+          complete: () => {
+            gameSubscriptionMap.delete(poule.ref.id);
+          },
+        });
       gameSubscriptionMap.set(poule.ref.id, sub);
     }
 
@@ -148,45 +150,47 @@ export const PoulesStore = signalStore(
         return;
       }
 
-      const sub = firebaseService.watchCollectionFromDocumentRef(playoff.ref, 'games').subscribe({
-        next: (items) => {
-          const games: Game[] = items.map((item) => {
-            const data = item.data as Partial<Game>;
-            return {
-              ...data,
-              ref: item.ref,
-              date: firebaseService.parseFirestoreDate(data.date),
-              scoreHistory: firebaseService.parseGameScoreHistory(data.scoreHistory),
-            } as Game;
-          });
-
-          patchState(store, {
-            series: store.series().map((serie) => {
-              if (serie.ref.id !== serieRef.id) {
-                return serie;
-              }
-
+      const sub = firebaseService
+        .watchCollectionFromDocumentRef(playoff.ref, 'games', shouldHidePhaseFromVisitors())
+        .subscribe({
+          next: (items) => {
+            const games: Game[] = items.map((item) => {
+              const data = item.data as Partial<Game>;
               return {
-                ...serie,
-                playoffs: (serie.playoffs ?? []).map((currentPlayoff) =>
-                  currentPlayoff.ref.id === playoff.ref.id
-                    ? { ...currentPlayoff, games }
-                    : currentPlayoff,
-                ),
-              };
-            }),
-            error: null,
-          });
-        },
-        error: (err: unknown) => {
-          patchState(store, {
-            error: err instanceof Error ? err.message : 'Unable to watch playoff games',
-          });
-        },
-        complete: () => {
-          playoffGameSubscriptionMap.delete(playoff.ref.id);
-        },
-      });
+                ...data,
+                ref: item.ref,
+                date: firebaseService.parseFirestoreDate(data.date),
+                scoreHistory: firebaseService.parseGameScoreHistory(data.scoreHistory),
+              } as Game;
+            });
+
+            patchState(store, {
+              series: store.series().map((serie) => {
+                if (serie.ref.id !== serieRef.id) {
+                  return serie;
+                }
+
+                return {
+                  ...serie,
+                  playoffs: (serie.playoffs ?? []).map((currentPlayoff) =>
+                    currentPlayoff.ref.id === playoff.ref.id
+                      ? { ...currentPlayoff, games }
+                      : currentPlayoff,
+                  ),
+                };
+              }),
+              error: null,
+            });
+          },
+          error: (err: unknown) => {
+            patchState(store, {
+              error: err instanceof Error ? err.message : 'Unable to watch playoff games',
+            });
+          },
+          complete: () => {
+            playoffGameSubscriptionMap.delete(playoff.ref.id);
+          },
+        });
 
       playoffGameSubscriptionMap.set(playoff.ref.id, sub);
     }
@@ -243,42 +247,44 @@ export const PoulesStore = signalStore(
     function watchPoules(series: Serie[]): void {
       stopPouleWatchers();
       for (const serie of series) {
-        const sub = firebaseService.watchCollectionFromDocumentRef(serie.ref, 'poules').subscribe({
-          next: (items) => {
-            const currentSeries = store.series();
-            const currentSerie = currentSeries.find((s) => s.ref.id === serie.ref.id);
-            const oldPoules = currentSerie?.poules ?? [];
+        const sub = firebaseService
+          .watchCollectionFromDocumentRef(serie.ref, 'poules', shouldHidePhaseFromVisitors())
+          .subscribe({
+            next: (items) => {
+              const currentSeries = store.series();
+              const currentSerie = currentSeries.find((s) => s.ref.id === serie.ref.id);
+              const oldPoules = currentSerie?.poules ?? [];
 
-            const poulesWithGames: Poule[] = items.map((item) => {
-              const existingPoule = oldPoules.find((p) => p.ref.id === item.ref.id);
-              return {
-                ...(item.data as Partial<Poule>),
-                ref: item.ref,
-                games: existingPoule?.games ?? [],
-              } as Poule;
-            });
+              const poulesWithGames: Poule[] = items.map((item) => {
+                const existingPoule = oldPoules.find((p) => p.ref.id === item.ref.id);
+                return {
+                  ...(item.data as Partial<Poule>),
+                  ref: item.ref,
+                  games: existingPoule?.games ?? [],
+                } as Poule;
+              });
 
-             const newSeries = currentSeries.map((s) =>
-               s.ref.id === serie.ref.id ? { ...s, poules: poulesWithGames } : s,
-             );
-             const filteredSeries = filterSeriesForCurrentRole(newSeries);
-             const filteredCurrentSerie = filteredSeries.find((s) => s.ref.id === serie.ref.id);
-             const filteredPoules = filteredCurrentSerie?.poules ?? [];
-             patchState(store, { series: filteredSeries, error: null });
-             syncGameWatchers(oldPoules, filteredPoules);
-          },
-          error: (err: unknown) => {
-            patchState(store, {
-              error: err instanceof Error ? err.message : 'Unable to watch poules',
-            });
-          },
-          complete: () => {
-            const index = pouleSubscriptions.indexOf(sub);
-            if (index >= 0) {
-              pouleSubscriptions.splice(index, 1);
-            }
-          },
-        });
+              const newSeries = currentSeries.map((s) =>
+                s.ref.id === serie.ref.id ? { ...s, poules: poulesWithGames } : s,
+              );
+              const filteredSeries = filterSeriesForCurrentRole(newSeries);
+              const filteredCurrentSerie = filteredSeries.find((s) => s.ref.id === serie.ref.id);
+              const filteredPoules = filteredCurrentSerie?.poules ?? [];
+              patchState(store, { series: filteredSeries, error: null });
+              syncGameWatchers(oldPoules, filteredPoules);
+            },
+            error: (err: unknown) => {
+              patchState(store, {
+                error: err instanceof Error ? err.message : 'Unable to watch poules',
+              });
+            },
+            complete: () => {
+              const index = pouleSubscriptions.indexOf(sub);
+              if (index >= 0) {
+                pouleSubscriptions.splice(index, 1);
+              }
+            },
+          });
         pouleSubscriptions.push(sub);
       }
     }
@@ -289,7 +295,7 @@ export const PoulesStore = signalStore(
 
       for (const serie of series) {
         const sub = firebaseService
-          .watchCollectionFromDocumentRef(serie.ref, 'playoffs')
+          .watchCollectionFromDocumentRef(serie.ref, 'playoffs', shouldHidePhaseFromVisitors())
           .subscribe({
             next: (items) => {
               const currentSeries = store.series();
@@ -305,15 +311,15 @@ export const PoulesStore = signalStore(
                 } as Playoff;
               });
 
-               const newSeries = currentSeries.map((s) =>
-                 s.ref.id === serie.ref.id ? { ...s, playoffs: playoffsWithGames } : s,
-               );
+              const newSeries = currentSeries.map((s) =>
+                s.ref.id === serie.ref.id ? { ...s, playoffs: playoffsWithGames } : s,
+              );
 
-               const filteredSeries = filterSeriesForCurrentRole(newSeries);
-               const filteredCurrentSerie = filteredSeries.find((s) => s.ref.id === serie.ref.id);
-               const filteredPlayoffs = filteredCurrentSerie?.playoffs ?? [];
-               patchState(store, { series: filteredSeries, error: null });
-               syncPlayoffGameWatchers(serie, oldPlayoffs, filteredPlayoffs);
+              const filteredSeries = filterSeriesForCurrentRole(newSeries);
+              const filteredCurrentSerie = filteredSeries.find((s) => s.ref.id === serie.ref.id);
+              const filteredPlayoffs = filteredCurrentSerie?.playoffs ?? [];
+              patchState(store, { series: filteredSeries, error: null });
+              syncPlayoffGameWatchers(serie, oldPlayoffs, filteredPlayoffs);
             },
             error: (err: unknown) => {
               patchState(store, {
@@ -330,7 +336,11 @@ export const PoulesStore = signalStore(
     }
 
     async function loadPoules(serieRef: DocumentReference): Promise<Poule[]> {
-      const result = await firebaseService.getCollectionFromDocumentRef(serieRef, 'poules');
+      const result = await firebaseService.getCollectionFromDocumentRef(
+        serieRef,
+        'poules',
+        shouldHidePhaseFromVisitors(),
+      );
       return (result ?? []).map((item, index) => ({
         ...(item.data as Partial<Poule>),
         ref: result[index].ref,

@@ -226,11 +226,13 @@ Tournament
 ### Règles Firestore
 
 - Définies dans `firestore.rules` et chargées via `firebase.json`.
-- Lectures publiques sur les tournois et collections enfants (URL publique, sans compte).
+- Lectures publiques des tournois publiés et des phases visibles (URL publique, sans compte).
+- Les tournois en attente de validation et les poules/playoffs masqués sont réservés aux admins et organisateurs.
 - Les tokens sont les IDs des documents `tournaments/{id}/users/{token}` : lisibles si on connaît le token, jamais listables publiquement.
 - À l'ouverture de l'URL privée, l'app se connecte en **authentification anonyme** Firebase (invisible pour l'utilisateur) et écrit `tournaments/{id}/sessions/{uid} = { token }`.
 - Toute écriture exige une session pointant vers un utilisateur existant du tournoi ; la gestion des utilisateurs et du tournoi est réservée au rôle `admin`.
 - Supprimer un utilisateur révoque immédiatement ses droits.
+- Les comptes admin déjà migrés depuis l'ancienne collection `users` doivent être vérifiés manuellement par comparaison avec des liens admin de confiance.
 - Le créateur d'un tournoi peut créer le premier admin tant que le tournoi est en `waitingValidation`.
 
 Prérequis : activer le fournisseur **Anonyme** dans Firebase Console → Authentication → Sign-in method.
@@ -243,19 +245,15 @@ firebase deploy --only firestore:rules
 
 La base `test` (E2E) a ses propres règles : les publier aussi depuis la console Firebase (Firestore → base `test` → Règles) avec le contenu de `firestore.rules`.
 
-### Migration des utilisateurs (ancien format)
-
-Les anciens utilisateurs (collection racine `users`) doivent être copiés dans `tournaments/{id}/users/{token}` pour que les liens admin existants continuent de fonctionner :
+Les anciennes poules, phases finales et matchs auxquels le champ `hiddenFromVisitors` manque doivent recevoir la valeur cohérente avant la publication des nouvelles règles :
 
 ```bash
-gcloud auth application-default login
 cd functions
-npm run migrate:users                          # simulation, n'écrit rien
-npm run migrate:users -- --apply               # copie les utilisateurs
-npm run migrate:users -- --apply --delete-old  # copie + supprime l'ancienne collection
+npm run migrate:phase-visibility                         # simulation
+npm run migrate:phase-visibility -- --apply              # normalise les indicateurs manquants ou incohérents
 ```
 
-Ajouter `--database=test` pour la base `test`. Le script est idempotent.
+Cette migration préserve les phases masquées (`true`), rend visibles les phases historiques sans indicateur (`false`) et synchronise la visibilité des matchs avec leur phase. Ajouter `--database=test` pour la base `test`.
 
 ## Ressources
 

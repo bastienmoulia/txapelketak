@@ -43,6 +43,8 @@ Txapelketak permet de :
 | Qualité         | ESLint (TypeScript + CSS + HTML)                             |
 | CI/CD           | GitHub Actions                                               |
 
+AngularFire utilise la préversion 22 du canal `next` avec le SDK Firebase 13. PrimeNG 21 reste inchangé et ne déclare pas de compatibilité officielle avec Angular 22.
+
 ## Structure du projet
 
 ```

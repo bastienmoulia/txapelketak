@@ -175,6 +175,7 @@ Cela lance :
 - **Parallélisation** : activée (`fullyParallel: true`)
 - **Rapports** : HTML + captures d'écran et vidéos en cas d'échec
 - **Lancement** : `pnpm run e2e` ou `pnpm run e2e:ui`
+- **CI des pull requests** : Playwright utilise la configuration Angular `development` avec les émulateurs Firebase Auth, Firestore et Functions, sans dépendre de la base distante `test`.
 
 ### Tests des règles Firestore
 

@@ -12,4 +12,4 @@ registerLocaleData(localeEn, 'en');
 registerLocaleData(localeEs, 'es');
 registerLocaleData(localeEu, 'eu');
 
-setupTestBed({ browserMode: true });
+setupTestBed({ teardown: { destroyAfterEach: false } });

@@ -25,6 +25,8 @@ jobs:
           java-version: '21'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Test Firestore rules
+        run: pnpm run test:rules
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium firefox webkit
       - name: Start Firebase emulators
@@ -62,8 +64,6 @@ jobs:
         env:
           FIREBASE_EMULATOR_HOST: localhost:8080
           FIREBASE_AUTH_EMULATOR_HOST: localhost:9099
-      - name: Test Firestore rules
-        run: pnpm run test:rules
       - name: Build
         run: pnpm run build
       - name: Authenticate to Google Cloud

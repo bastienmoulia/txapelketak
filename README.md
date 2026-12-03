@@ -188,12 +188,12 @@ Firebase Hosting charge Angular DevKit et `jsonc-parser` depuis le projet : ces 
 
 ### Pull Requests
 
-- **`pr-lint-test.yml`** : lint + tests unitaires + tests E2E + rapport Playwright (artifact 30 jours)
+- **`pr-lint-test.yml`** : lint + tests unitaires + tests des règles Firestore + tests E2E + rapport Playwright (artifact 30 jours)
 - **`firebase-hosting-pull-request.yml`** : build + déploiement preview Firebase
 
 ### Merge sur `main`
 
-- **`firebase-hosting-merge.yml`** : lint + tests unitaires + E2E (multi-navigateurs) + build + déploiement live Firebase
+- **`firebase-hosting-merge.yml`** : lint + tests unitaires + E2E (multi-navigateurs) + tests des règles Firestore + build + déploiement des règles Firestore (bases `(default)` et `test`) + déploiement live Firebase
 
 ### Déploiement manuel des Firebase Functions
 
@@ -268,13 +268,13 @@ Tournament
 
 Prérequis : activer le fournisseur **Anonyme** dans Firebase Console → Authentication → Sign-in method.
 
-Déploiement des règles (base par défaut, puis base `test`) :
+Les règles sont déployées automatiquement sur les bases `(default)` et `test` à chaque merge sur `main` (déclarées dans `firebase.json`). Déploiement manuel si besoin :
 
 ```bash
 pnpm exec firebase deploy --only firestore:rules
 ```
 
-La base `test` (E2E) a ses propres règles : les publier aussi depuis la console Firebase (Firestore → base `test` → Règles) avec le contenu de `firestore.rules`.
+Le compte de service GitHub Actions (`FIREBASE_SERVICE_ACCOUNT_TXAPELKETAK_AC529`) doit avoir le rôle **Firebase Rules Admin** (ou équivalent).
 
 Les anciennes poules, phases finales et matchs auxquels le champ `hiddenFromVisitors` manque doivent recevoir la valeur cohérente avant la publication des nouvelles règles :
 

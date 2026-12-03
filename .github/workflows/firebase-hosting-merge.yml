@@ -62,8 +62,16 @@ jobs:
         env:
           FIREBASE_EMULATOR_HOST: localhost:8080
           FIREBASE_AUTH_EMULATOR_HOST: localhost:9099
+      - name: Test Firestore rules
+        run: pnpm run test:rules
       - name: Build
         run: pnpm run build
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TXAPELKETAK_AC529 }}
+      - name: Deploy Firestore rules
+        run: pnpm exec firebase deploy --only firestore:rules --project txapelketak-ac529 --non-interactive
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

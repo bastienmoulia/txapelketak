@@ -4,7 +4,7 @@
   "scripts": {
     "build": "tsc",
     "build:watch": "tsc --watch",
-    "migrate:users": "node scripts/migrate-users.mjs"
+    "migrate:phase-visibility": "node scripts/migrate-phase-visibility.mjs"
   },
   "packageManager": "pnpm@12.25.1",
   "engines": {

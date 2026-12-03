@@ -5,7 +5,18 @@ import {
   initializeTestEnvironment,
   RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 
 const TOURNAMENT_ID = 't1';
@@ -53,6 +64,50 @@ async function seed(status = 'ongoing'): Promise<void> {
       userData(firestore, ORGANIZER_TOKEN, 'organizer'),
     );
     await setDoc(doc(firestore, 'tournaments', TOURNAMENT_ID, 'teams', 'team1'), { name: 'A' });
+    const serieRef = doc(firestore, 'tournaments', TOURNAMENT_ID, 'series', 'serie1');
+    await setDoc(serieRef, { name: 'Series' });
+    const visiblePouleRef = doc(serieRef, 'poules', 'visible');
+    const hiddenPouleRef = doc(serieRef, 'poules', 'hidden');
+    await setDoc(visiblePouleRef, { name: 'Visible', hiddenFromVisitors: false, refTeams: [] });
+    await setDoc(hiddenPouleRef, { name: 'Hidden', hiddenFromVisitors: true, refTeams: [] });
+    await setDoc(doc(serieRef, 'poules', 'legacy'), { name: 'Legacy', refTeams: [] });
+    await setDoc(doc(visiblePouleRef, 'games', 'game1'), {
+      score1: 1,
+      hiddenFromVisitors: false,
+    });
+    await setDoc(doc(visiblePouleRef, 'games', 'legacy'), { score1: 5 });
+    await setDoc(doc(hiddenPouleRef, 'games', 'game1'), {
+      score1: 2,
+      hiddenFromVisitors: true,
+    });
+    await setDoc(doc(hiddenPouleRef, 'games', 'inconsistent'), {
+      score1: 3,
+      hiddenFromVisitors: false,
+    });
+    const visiblePlayoffRef = doc(serieRef, 'playoffs', 'visible');
+    const hiddenPlayoffRef = doc(serieRef, 'playoffs', 'hidden');
+    await setDoc(visiblePlayoffRef, {
+      name: 'Visible',
+      hiddenFromVisitors: false,
+      orderedTeamRefs: [],
+    });
+    await setDoc(hiddenPlayoffRef, {
+      name: 'Hidden',
+      hiddenFromVisitors: true,
+      orderedTeamRefs: [],
+    });
+    await setDoc(doc(visiblePlayoffRef, 'games', 'game1'), {
+      score1: 3,
+      hiddenFromVisitors: false,
+    });
+    await setDoc(doc(hiddenPlayoffRef, 'games', 'game1'), {
+      score1: 4,
+      hiddenFromVisitors: true,
+    });
+    await setDoc(doc(hiddenPlayoffRef, 'games', 'inconsistent'), {
+      score1: 5,
+      hiddenFromVisitors: false,
+    });
   });
 }
 
@@ -82,6 +137,81 @@ describe('public read access', () => {
     await seed();
     await assertSucceeds(getDoc(doc(db(), 'tournaments', TOURNAMENT_ID)));
     await assertSucceeds(getDocs(collection(db(), 'tournaments', TOURNAMENT_ID, 'teams')));
+    await assertSucceeds(
+      getDocs(
+        query(collection(db(), 'tournaments'), where('status', 'in', ['ongoing', 'archived'])),
+      ),
+    );
+    await assertFails(getDocs(collection(db(), 'tournaments')));
+  });
+
+  it('hides tournaments awaiting validation from public reads', async () => {
+    await seed('waitingValidation');
+    await assertFails(getDoc(doc(db(), 'tournaments', TOURNAMENT_ID)));
+    await openSession('admin', ADMIN_TOKEN);
+    await assertSucceeds(getDoc(doc(db('admin'), 'tournaments', TOURNAMENT_ID)));
+  });
+
+  it('keeps hidden phases and their games private from visitors', async () => {
+    await seed();
+    const serie = doc(db(), 'tournaments', TOURNAMENT_ID, 'series', 'serie1');
+    const poules = collection(serie, 'poules');
+    const playoffs = collection(serie, 'playoffs');
+    await assertFails(getDoc(doc(poules, 'hidden')));
+    await assertFails(getDoc(doc(poules, 'legacy')));
+    await assertFails(getDoc(doc(playoffs, 'hidden')));
+    await assertSucceeds(getDocs(query(poules, where('hiddenFromVisitors', '==', false))));
+    await assertSucceeds(getDocs(query(playoffs, where('hiddenFromVisitors', '==', false))));
+    await assertSucceeds(getDoc(doc(poules, 'visible', 'games', 'game1')));
+    await assertSucceeds(getDoc(doc(playoffs, 'visible', 'games', 'game1')));
+    await assertFails(getDoc(doc(poules, 'hidden', 'games', 'game1')));
+    await assertFails(getDoc(doc(playoffs, 'hidden', 'games', 'game1')));
+    await assertFails(getDoc(doc(poules, 'hidden', 'games', 'inconsistent')));
+    await assertFails(getDoc(doc(playoffs, 'hidden', 'games', 'inconsistent')));
+    await assertFails(getDoc(doc(poules, 'visible', 'games', 'legacy')));
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(doc(poules, 'visible'), 'games'),
+          where('hiddenFromVisitors', '==', false),
+        ),
+      ),
+    );
+    await assertFails(
+      getDocs(
+        query(collection(doc(poules, 'hidden'), 'games'), where('hiddenFromVisitors', '==', false)),
+      ),
+    );
+    await assertFails(
+      getDocs(
+        query(
+          collection(doc(playoffs, 'hidden'), 'games'),
+          where('hiddenFromVisitors', '==', false),
+        ),
+      ),
+    );
+
+    await openSession('admin', ADMIN_TOKEN);
+    const adminSerie = doc(db('admin'), 'tournaments', TOURNAMENT_ID, 'series', 'serie1');
+    const adminPoules = collection(adminSerie, 'poules');
+    const adminPlayoffs = collection(adminSerie, 'playoffs');
+    await assertSucceeds(getDocs(adminPoules));
+    await assertSucceeds(getDocs(adminPlayoffs));
+    await assertSucceeds(
+      getDoc(
+        doc(
+          db('admin'),
+          'tournaments',
+          TOURNAMENT_ID,
+          'series',
+          'serie1',
+          'poules',
+          'hidden',
+          'games',
+          'game1',
+        ),
+      ),
+    );
   });
 
   it('never lets visitors list tokens', async () => {
@@ -97,6 +227,48 @@ describe('public read access', () => {
 });
 
 describe('write access', () => {
+  it('requires game visibility to match its phase, including atomic visibility changes', async () => {
+    await seed();
+    await openSession('admin', ADMIN_TOKEN);
+    const firestore = db('admin');
+    const hiddenPoule = doc(
+      firestore,
+      'tournaments',
+      TOURNAMENT_ID,
+      'series',
+      'serie1',
+      'poules',
+      'hidden',
+    );
+    const hiddenGame = doc(hiddenPoule, 'games', 'game1');
+
+    await assertFails(
+      setDoc(doc(hiddenPoule, 'games', 'mismatched'), {
+        hiddenFromVisitors: false,
+      }),
+    );
+
+    const batch = writeBatch(firestore);
+    batch.update(hiddenPoule, { hiddenFromVisitors: false });
+    batch.update(hiddenGame, { hiddenFromVisitors: false });
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(
+      getDoc(
+        doc(
+          db(),
+          'tournaments',
+          TOURNAMENT_ID,
+          'series',
+          'serie1',
+          'poules',
+          'hidden',
+          'games',
+          'game1',
+        ),
+      ),
+    );
+  });
+
   it('rejects writes without a valid session', async () => {
     await seed();
     await assertFails(setDoc(doc(db(), 'tournaments', TOURNAMENT_ID, 'teams', 'x'), { name: 'X' }));
@@ -139,6 +311,22 @@ describe('write access', () => {
     const firestore = db('orga');
     await assertSucceeds(
       setDoc(doc(firestore, 'tournaments', TOURNAMENT_ID, 'teams', 'x'), { name: 'X' }),
+    );
+    await assertFails(
+      setDoc(
+        doc(
+          firestore,
+          'tournaments',
+          TOURNAMENT_ID,
+          'series',
+          'serie1',
+          'poules',
+          'visible',
+          'games',
+          'missing-visibility',
+        ),
+        { scoreTeam1: 1 },
+      ),
     );
     await assertFails(getDocs(collection(firestore, 'tournaments', TOURNAMENT_ID, 'users')));
     await assertFails(

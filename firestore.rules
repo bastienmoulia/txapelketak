@@ -70,7 +70,8 @@ service cloud.firestore {
     }
 
     match /tournaments/{tournamentId} {
-      allow get, list: if true;
+      allow get, list: if resource.data.get('status', null) in ['ongoing', 'archived']
+        || isMember(tournamentId);
 
       allow create: if request.auth != null
         && isValidTournament(request.resource.data)
@@ -124,28 +125,44 @@ service cloud.firestore {
         allow delete: if isMember(tournamentId);
 
         match /poules/{pouleId} {
-          allow get, list: if true;
+          allow get, list: if isMember(tournamentId)
+            || resource.data.hiddenFromVisitors == false;
           allow create, update: if isMember(tournamentId)
             && request.resource.data.name is string
-            && request.resource.data.refTeams is list;
+            && request.resource.data.refTeams is list
+            && request.resource.data.hiddenFromVisitors is bool;
           allow delete: if isMember(tournamentId);
 
           match /games/{gameId} {
-            allow get, list: if true;
-            allow create, update, delete: if isMember(tournamentId);
+            allow get, list: if isMember(tournamentId)
+              || (resource.data.hiddenFromVisitors == false
+                && get(/databases/$(database)/documents/tournaments/$(tournamentId)/series/$(serieId)/poules/$(pouleId)).data.hiddenFromVisitors == false);
+            allow create, update: if isMember(tournamentId)
+              && request.resource.data.hiddenFromVisitors is bool
+              && request.resource.data.hiddenFromVisitors
+                == getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)/series/$(serieId)/poules/$(pouleId)).data.hiddenFromVisitors;
+            allow delete: if isMember(tournamentId);
           }
         }
 
         match /playoffs/{playoffId} {
-          allow get, list: if true;
+          allow get, list: if isMember(tournamentId)
+            || resource.data.hiddenFromVisitors == false;
           allow create, update: if isMember(tournamentId)
             && request.resource.data.name is string
-            && request.resource.data.orderedTeamRefs is list;
+            && request.resource.data.orderedTeamRefs is list
+            && request.resource.data.hiddenFromVisitors is bool;
           allow delete: if isMember(tournamentId);
 
           match /games/{gameId} {
-            allow get, list: if true;
-            allow create, update, delete: if isMember(tournamentId);
+            allow get, list: if isMember(tournamentId)
+              || (resource.data.hiddenFromVisitors == false
+                && get(/databases/$(database)/documents/tournaments/$(tournamentId)/series/$(serieId)/playoffs/$(playoffId)).data.hiddenFromVisitors == false);
+            allow create, update: if isMember(tournamentId)
+              && request.resource.data.hiddenFromVisitors is bool
+              && request.resource.data.hiddenFromVisitors
+                == getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)/series/$(serieId)/playoffs/$(playoffId)).data.hiddenFromVisitors;
+            allow delete: if isMember(tournamentId);
           }
         }
       }

@@ -9,40 +9,39 @@ Txapelketak permet de :
 - créer et configurer des tournois ;
 - gérer joueurs/équipes, matchs, créneaux horaires et scores ;
 - visualiser classements et résultats en temps réel ;
-- administrer les tournois via un accès par jeton URL (sans inscription) ;
+- administrer les tournois via un lien privé (sans inscription) ;
 - exporter/importer les données au format YAML ;
 - proposer une interface multilingue (fr, eu, en, es) avec thème clair/sombre.
 
 ## Fonctionnalités
 
 - **3 types de tournois** : poules (groupes), phase finale (élimination directe), poules + phase finale
-- **Accès par rôle via URL** : administrateur, organisateur, observateur — sans authentification classique
+- **Accès sans compte** : lien public pour les observateurs ; lien privé avec jeton pour les administrateurs et organisateurs
 - **Temps réel** : synchronisation instantanée des scores et classements via Firestore
 - **Wizard de création** : assistant multi-étapes pour créer un tournoi
 - **Gestion complète** : équipes, séries, poules, matchs, scores, créneaux horaires
 - **Import/export YAML** : sauvegarde et restauration des données de tournoi
 - **Descriptions Markdown** : les descriptions de tournoi supportent le format Markdown
-- **PWA** : installable sur mobile et desktop via service worker
 - **4 langues** : français, basque (euskara), anglais, espagnol
 - **Thème** : clair, sombre ou automatique
 
 ## Stack technique
 
-| Catégorie       | Technologie                                      |
-| --------------- | ------------------------------------------------ |
-| Framework       | Angular 21 (standalone components, lazy loading) |
-| UI              | PrimeNG 21 + PrimeIcons 7                        |
-| CSS             | Tailwind CSS 4 + tailwindcss-primeui             |
-| État            | NgRx Signals                                     |
-| i18n            | Transloco                                        |
-| Backend         | Firebase Hosting + Firestore                     |
-| Markdown        | marked                                           |
-| Import/Export   | js-yaml                                          |
-| Utilitaires     | ngxtension                                       |
-| Tests unitaires | Vitest + @analogjs/vitest-angular                |
-| Tests E2E       | Playwright                                       |
-| Qualité         | ESLint (TypeScript + CSS + HTML)                 |
-| CI/CD           | GitHub Actions                                   |
+| Catégorie       | Technologie                                                  |
+| --------------- | ------------------------------------------------------------ |
+| Framework       | Angular 22 (standalone components, lazy loading)             |
+| UI              | PrimeNG 21 + PrimeIcons 7                                    |
+| CSS             | Tailwind CSS 4 + tailwindcss-primeui                         |
+| État            | NgRx Signals                                                 |
+| i18n            | Transloco                                                    |
+| Backend         | Firebase Hosting, Firestore, Authentication, Cloud Functions |
+| Markdown        | marked                                                       |
+| Import/Export   | js-yaml                                                      |
+| Utilitaires     | ngxtension                                                   |
+| Tests unitaires | Vitest + @analogjs/vitest-angular                            |
+| Tests E2E       | Playwright                                                   |
+| Qualité         | ESLint (TypeScript + CSS + HTML)                             |
+| CI/CD           | GitHub Actions                                               |
 
 ## Structure du projet
 
@@ -84,23 +83,24 @@ src/app/
 
 public/i18n/                 # Traductions (fr, eu, en, es)
 e2e/                         # Tests end-to-end Playwright
+functions/                   # Cloud Functions (projet pnpm distinct)
 ```
 
 ### Routes
 
-| Route                     | Description                                    |
-| ------------------------- | ---------------------------------------------- |
-| `/`                       | Page d'accueil                                 |
-| `/tournaments`            | Liste des tournois                             |
-| `/tournaments/new`        | Création de tournoi                            |
-| `/tournaments/:id`        | Vue publique d'un tournoi                      |
-| `/tournaments/:id/:token` | Interface admin/organisateur (accès par jeton) |
+| Route                               | Description                               |
+| ----------------------------------- | ----------------------------------------- |
+| `/`                                 | Page d'accueil                            |
+| `/tournaments`                      | Liste des tournois                        |
+| `/tournaments/new`                  | Création de tournoi                       |
+| `/tournaments/:tournamentId`        | Vue publique d'un tournoi                 |
+| `/tournaments/:tournamentId/:token` | Interface admin/organisateur (lien privé) |
 
 ## Prérequis
 
-- Node.js >= 24.15
+- Node.js 24 LTS (24.15.0 minimum pour le frontend)
 - pnpm 12.25.1 (via Corepack ou installé séparément)
-- Firebase CLI (optionnel, recommandé pour l'émulation locale)
+- Java 21 ou plus récent pour l'émulateur Firestore
 
 ## Installation
 
@@ -110,11 +110,18 @@ Si Corepack est installé, activez-le avec `corepack enable`, puis :
 pnpm install --frozen-lockfile
 ```
 
-Pour utiliser les Firebase Functions en local ou les déployer :
+La CLI Firebase est installée par pnpm. Installez et compilez aussi les Cloud Functions avant de lancer leurs émulateurs ou de les déployer :
 
 ```bash
 pnpm run functions:install --frozen-lockfile
 pnpm run functions:build
+```
+
+Le frontend et les Cloud Functions ont chacun leur fichier de verrouillage. Pour lister les mises à jour qui respectent les plages de versions déclarées :
+
+```bash
+pnpm outdated --compatible
+pnpm --dir functions outdated --compatible
 ```
 
 ## Lancement en local
@@ -161,6 +168,8 @@ Cela lance :
 
 ## Tests
 
+Installez Chromium pour les tests unitaires et end-to-end : `pnpm exec playwright install chromium`.
+
 ### Tests unitaires
 
 - **Runner** : Vitest avec `@analogjs/vitest-angular`
@@ -171,7 +180,7 @@ Cela lance :
 ### Tests end-to-end
 
 - **Framework** : Playwright
-- **Navigateur** : Chromium (Firefox et WebKit disponibles en CI merge)
+- **Navigateur** : Chromium
 - **Parallélisation** : activée (`fullyParallel: true`)
 - **Rapports** : HTML + captures d'écran et vidéos en cas d'échec
 - **Lancement** : `pnpm run e2e` ou `pnpm run e2e:ui`
@@ -193,7 +202,7 @@ Firebase Hosting charge Angular DevKit et `jsonc-parser` depuis le projet : ces 
 
 ### Merge sur `main`
 
-- **`firebase-hosting-merge.yml`** : lint + tests unitaires + E2E (multi-navigateurs) + build + déploiement live Firebase
+- **`firebase-hosting-merge.yml`** : lint + tests unitaires + E2E + build + déploiement live Firebase
 
 ### Déploiement manuel des Firebase Functions
 
@@ -212,8 +221,8 @@ Convention projet : variables TypeScript en anglais, textes utilisateur traduits
 
 ## Données & Firebase
 
-- **Hébergement** : Firebase Hosting (région `europe-west1`)
-- **Base de données** : Firestore (émulé en local, base `test` séparée en CI)
+- **Hébergement** : Firebase Hosting
+- **Backend** : Firestore, Firebase Authentication et Cloud Functions (`europe-west1`, Node.js 22 pour les fonctions déployées)
 - **Configuration** : `firebase.json`
 
 ### Modèle de données
@@ -222,7 +231,9 @@ Convention projet : variables TypeScript en anglais, textes utilisateur traduits
 Tournament
 ├── Teams[]
 ├── Series[]
-│   └── Poules[]
+│   ├── Poules[]
+│   │   └── Games[]
+│   └── Playoffs[]
 │       └── Games[]
 ├── Users[] (admin/organizer, l'ID du document est le token)
 ├── Sessions[] (uid anonyme → token, privé)
@@ -231,46 +242,31 @@ Tournament
 
 ### Environnements
 
-| Environnement | Firestore                   | Utilisation   |
-| ------------- | --------------------------- | ------------- |
-| `development` | Émulateur local (port 8080) | Développement |
-| `test`        | Base Firestore `test`       | CI / E2E      |
-| `production`  | Base Firestore par défaut   | Production    |
+| Environnement | Firestore                      | Utilisation                             |
+| ------------- | ------------------------------ | --------------------------------------- |
+| `development` | Émulateur local (port 8080)    | Développement                           |
+| `test`        | Base Firestore distante `test` | `serve:test` et E2E hors workflow de PR |
+| `production`  | Base Firestore par défaut      | Production                              |
 
 ### Règles Firestore
 
 - Définies dans `firestore.rules` et chargées via `firebase.json`.
-- Lectures publiques des tournois publiés et des phases visibles (URL publique, sans compte).
-- Les tournois en attente de validation et les poules/playoffs masqués sont réservés aux admins et organisateurs.
-- Les tokens sont les IDs des documents `tournaments/{id}/users/{token}` : lisibles si on connaît le token, jamais listables publiquement.
-- À l'ouverture de l'URL privée, l'app se connecte en **authentification anonyme** Firebase (invisible pour l'utilisateur) et écrit `tournaments/{id}/sessions/{uid} = { token }`.
-- Toute écriture exige une session pointant vers un utilisateur existant du tournoi ; la gestion des utilisateurs et du tournoi est réservée au rôle `admin`.
-- Supprimer un utilisateur révoque immédiatement ses droits.
-- Les comptes admin déjà migrés depuis l'ancienne collection `users` doivent être vérifiés manuellement par comparaison avec des liens admin de confiance.
-- Le créateur d'un tournoi peut créer le premier admin tant que le tournoi est en `waitingValidation`.
+- Les tournois en cours ou archivés, ainsi que les phases visibles et leurs matchs, sont consultables sans compte. Les documents des tournois en attente de validation et les phases masquées sont réservés aux admins et organisateurs.
+- Un lien privé contient un jeton qui donne les droits de son rôle. Ne le partagez qu'avec le destinataire prévu.
+- À l'ouverture du lien privé, l'application utilise **Firebase Authentication en mode anonyme** et associe la session Firebase au jeton du tournoi, sans inscription. La liste des accès est réservée aux admins.
+- Les écritures de gestion nécessitent un accès encore valide. Seul un admin peut gérer les accès ou modifier la configuration du tournoi. Supprimer un accès révoque les droits associés, y compris pour les sessions existantes.
+- À la création d'un tournoi, son créateur peut initialiser l'accès admin tant que le tournoi est en attente de validation.
+- Les poules et phases finales disposent d'un indicateur `hiddenFromVisitors`, répercuté sur leurs matchs. Les migrations de données ne font pas partie de l'installation ni du déploiement courant.
 
 Prérequis : activer le fournisseur **Anonyme** dans Firebase Console → Authentication → Sign-in method.
 
-Déploiement des règles (base par défaut, puis base `test`) :
+Déploiement des règles de la base par défaut :
 
 ```bash
 pnpm exec firebase deploy --only firestore:rules
 ```
 
-La base `test` (E2E) a ses propres règles : les publier aussi depuis la console Firebase (Firestore → base `test` → Règles) avec le contenu de `firestore.rules`.
-
-Les anciennes poules, phases finales et matchs auxquels le champ `hiddenFromVisitors` manque doivent recevoir la valeur cohérente avant la publication des nouvelles règles :
-
-```bash
-cd functions
-pnpm run migrate:users                      # simulation, n'écrit rien
-pnpm run migrate:users --apply              # copie les utilisateurs
-pnpm run migrate:users --apply --delete-old # copie + supprime l'ancienne collection
-npm run migrate:phase-visibility                         # simulation
-npm run migrate:phase-visibility -- --apply              # normalise les indicateurs manquants ou incohérents
-```
-
-Cette migration préserve les phases masquées (`true`), rend visibles les phases historiques sans indicateur (`false`) et synchronise la visibilité des matchs avec leur phase. Ajouter `--database=test` pour la base `test`.
+Lors d'une modification des règles, synchronisez aussi la base distante `test` depuis la console Firebase (Firestore → base `test` → Règles) avec le contenu de `firestore.rules`.
 
 ## Ressources
 

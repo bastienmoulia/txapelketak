@@ -245,6 +245,7 @@ Tournament
 - Les tokens sont les IDs des documents `tournaments/{id}/users/{token}` : lisibles si on connaît le token, jamais listables publiquement.
 - À l'ouverture de l'URL privée, l'app se connecte en **authentification anonyme** Firebase (invisible pour l'utilisateur) et écrit `tournaments/{id}/sessions/{uid} = { token }`.
 - Toute écriture exige une session pointant vers un utilisateur existant du tournoi ; la gestion des utilisateurs et du tournoi est réservée au rôle `admin`.
+- Seuls les admins gèrent la structure du tournoi (équipes, séries, phases, créneaux, création et suppression de matchs). Les organisateurs peuvent modifier les résultats, la date, l'arbitrage et le commentaire des matchs existants, et faire avancer une équipe en phase finale.
 - Supprimer un utilisateur révoque immédiatement ses droits.
 - Les comptes admin déjà migrés depuis l'ancienne collection `users` doivent être vérifiés manuellement par comparaison avec des liens admin de confiance.
 - Le créateur d'un tournoi peut créer le premier admin tant que le tournoi est en `waitingValidation`.

@@ -42,6 +42,30 @@ service cloud.firestore {
         && get(userPath(tournamentId, get(sessionPath(tournamentId)).data.token)).data.role == 'admin';
     }
 
+    function keepsGameTeam(field) {
+      return request.resource.data.get(field, null) == resource.data.get(field, null);
+    }
+
+    function canAdvancePlayoffTeam(phasePath) {
+      return phasePath != null
+        && resource.data.get('roundSize', 0) >= 2
+        && resource.data.roundSize < get(phasePath).data.get('size', 0)
+        && ((keepsGameTeam('refTeam1') && request.resource.data.get('refTeam2', null) is path)
+          || (keepsGameTeam('refTeam2') && request.resource.data.get('refTeam1', null) is path));
+    }
+
+    function canUpdateGame(tournamentId, playoffPath) {
+      return isAdmin(tournamentId)
+        || (isMember(tournamentId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'scoreTeam1', 'scoreTeam2', 'date', 'referees', 'comment', 'scoreHistory',
+            'isBye', 'refTeam1', 'refTeam2'
+          ])
+          && request.resource.data.get('isBye', false) == resource.data.get('isBye', false)
+          && ((keepsGameTeam('refTeam1') && keepsGameTeam('refTeam2'))
+            || canAdvancePlayoffTeam(playoffPath)));
+    }
+
     // The creator of a tournament may create its first admin until the tournament is validated.
     function canBootstrapAdmin(tournamentId) {
       let tournament = get(tournamentPath(tournamentId));
@@ -113,65 +137,76 @@ service cloud.firestore {
 
       match /teams/{teamId} {
         allow get, list: if true;
-        allow create, update: if isMember(tournamentId)
+        allow create, update: if isAdmin(tournamentId)
           && request.resource.data.name is string;
-        allow delete: if isMember(tournamentId);
+        allow delete: if isAdmin(tournamentId);
       }
 
       match /series/{serieId} {
         allow get, list: if true;
-        allow create, update: if isMember(tournamentId)
+        allow create, update: if isAdmin(tournamentId)
           && request.resource.data.name is string;
-        allow delete: if isMember(tournamentId);
+        allow delete: if isAdmin(tournamentId);
 
         match /poules/{pouleId} {
           allow get, list: if isMember(tournamentId)
             || resource.data.hiddenFromVisitors == false;
-          allow create, update: if isMember(tournamentId)
+          allow create, update: if isAdmin(tournamentId)
             && request.resource.data.name is string
             && request.resource.data.refTeams is list
             && request.resource.data.hiddenFromVisitors is bool;
-          allow delete: if isMember(tournamentId);
+          allow delete: if isAdmin(tournamentId);
 
           match /games/{gameId} {
+            function hasValidVisibility() {
+              return request.resource.data.hiddenFromVisitors is bool
+                && request.resource.data.hiddenFromVisitors
+                  == getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)/series/$(serieId)/poules/$(pouleId)).data.hiddenFromVisitors;
+            }
+
             allow get, list: if isMember(tournamentId)
               || (resource.data.hiddenFromVisitors == false
                 && get(/databases/$(database)/documents/tournaments/$(tournamentId)/series/$(serieId)/poules/$(pouleId)).data.hiddenFromVisitors == false);
-            allow create, update: if isMember(tournamentId)
-              && request.resource.data.hiddenFromVisitors is bool
-              && request.resource.data.hiddenFromVisitors
-                == getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)/series/$(serieId)/poules/$(pouleId)).data.hiddenFromVisitors;
-            allow delete: if isMember(tournamentId);
+            allow create: if isAdmin(tournamentId) && hasValidVisibility();
+            allow update: if canUpdateGame(tournamentId, null) && hasValidVisibility();
+            allow delete: if isAdmin(tournamentId);
           }
         }
 
         match /playoffs/{playoffId} {
           allow get, list: if isMember(tournamentId)
             || resource.data.hiddenFromVisitors == false;
-          allow create, update: if isMember(tournamentId)
+          allow create, update: if isAdmin(tournamentId)
             && request.resource.data.name is string
             && request.resource.data.orderedTeamRefs is list
             && request.resource.data.hiddenFromVisitors is bool;
-          allow delete: if isMember(tournamentId);
+          allow delete: if isAdmin(tournamentId);
 
           match /games/{gameId} {
+            function phasePath() {
+              return /databases/$(database)/documents/tournaments/$(tournamentId)/series/$(serieId)/playoffs/$(playoffId);
+            }
+
+            function hasValidVisibility() {
+              return request.resource.data.hiddenFromVisitors is bool
+                && request.resource.data.hiddenFromVisitors == getAfter(phasePath()).data.hiddenFromVisitors;
+            }
+
             allow get, list: if isMember(tournamentId)
               || (resource.data.hiddenFromVisitors == false
                 && get(/databases/$(database)/documents/tournaments/$(tournamentId)/series/$(serieId)/playoffs/$(playoffId)).data.hiddenFromVisitors == false);
-            allow create, update: if isMember(tournamentId)
-              && request.resource.data.hiddenFromVisitors is bool
-              && request.resource.data.hiddenFromVisitors
-                == getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)/series/$(serieId)/playoffs/$(playoffId)).data.hiddenFromVisitors;
-            allow delete: if isMember(tournamentId);
+            allow create: if isAdmin(tournamentId) && hasValidVisibility();
+            allow update: if canUpdateGame(tournamentId, phasePath()) && hasValidVisibility();
+            allow delete: if isAdmin(tournamentId);
           }
         }
       }
 
       match /timeSlots/{timeSlotId} {
         allow get, list: if true;
-        allow create, update: if isMember(tournamentId)
+        allow create, update: if isAdmin(tournamentId)
           && request.resource.data.date is timestamp;
-        allow delete: if isMember(tournamentId);
+        allow delete: if isAdmin(tournamentId);
       }
     }
 

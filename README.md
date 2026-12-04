@@ -1,35 +1,30 @@
 # Txapelketak
 
-Application web de gestion de tournois et de scores, pensée pour des organisateurs, administrateurs et observateurs, avec synchronisation temps réel via Firebase.
+Application web de gestion de tournois et de scores, pensée pour des organisateurs, administrateurs et observateurs, avec synchronisation en temps réel via Firebase.
 
-## Objectif
+La [vision produit](docs/product-vision.md) décrit les objectifs, y compris ceux qui ne sont pas encore disponibles. Cette page documente le fonctionnement actuel.
 
-Txapelketak permet de :
+## En bref
 
-- créer et configurer des tournois ;
-- gérer joueurs/équipes, matchs, créneaux horaires et scores ;
-- visualiser classements et résultats en temps réel ;
-- administrer les tournois via un lien privé (sans inscription) ;
-- exporter/importer les données au format YAML ;
-- proposer une interface multilingue (fr, eu, en, es) avec thème clair/sombre.
+Gestion de tournois, matchs et scores, avec une vue publique, des outils privés d’organisation, l’import/export YAML et une interface multilingue.
 
-## Fonctionnalités
+## Fonctionnalités disponibles
 
-- **3 types de tournois** : poules (groupes), phase finale (élimination directe), poules + phase finale
-- **Accès sans compte** : lien public pour les observateurs ; lien privé avec jeton pour les administrateurs et organisateurs
-- **Temps réel** : synchronisation instantanée des scores et classements via Firestore
-- **Wizard de création** : assistant multi-étapes pour créer un tournoi
-- **Gestion complète** : équipes, séries, poules, matchs, scores, créneaux horaires
-- **Import/export YAML** : sauvegarde et restauration des données de tournoi
-- **Descriptions Markdown** : les descriptions de tournoi supportent le format Markdown
-- **4 langues** : français, basque (euskara), anglais, espagnol
-- **Thème** : clair, sombre ou automatique
+- **Formats de tournoi** : poules, élimination directe et format combiné
+- **Consultation et gestion** : vue publique ; lien privé avec jeton pour les fonctions d’administration et d’organisation. Aucun compte classique n’est créé, mais l’application utilise une session Firebase Authentication anonyme pour les accès aux données.
+- **Synchronisation en temps réel** : données et classements chargés depuis Firestore
+- **Création** : assistant multi-étapes
+- **Gestion du tournoi** : équipes, séries, poules, matchs, scores et créneaux horaires
+- **Import/export YAML** : sauvegarde et restauration des données d’un tournoi
+- **Descriptions Markdown**
+- **Langues** : français, basque (euskara), anglais et espagnol
+- **Thèmes** : clair, sombre et automatique
 
 ## Stack technique
 
 | Catégorie       | Technologie                                                  |
 | --------------- | ------------------------------------------------------------ |
-| Framework       | Angular 22 (standalone components, lazy loading)             |
+| Framework       | Angular 22 (composants standalone, chargement différé)        |
 | UI              | PrimeNG 21 + PrimeIcons 7                                    |
 | CSS             | Tailwind CSS 4 + tailwindcss-primeui                         |
 | État            | NgRx Signals                                                 |
@@ -43,60 +38,26 @@ Txapelketak permet de :
 | Qualité         | ESLint (TypeScript + CSS + HTML)                             |
 | CI/CD           | GitHub Actions                                               |
 
-AngularFire utilise la préversion 22 du canal `next` avec le SDK Firebase 13. PrimeNG 21 reste inchangé et ne déclare pas de compatibilité officielle avec Angular 22.
+Les versions exactes déclarées et résolues sont celles de `package.json`, `pnpm-lock.yaml` et des manifestes de `functions/`.
 
-## Structure du projet
+## Organisation du code
 
-```
-src/app/
-├── home/                    # Page d'accueil (features, tournois récents)
-├── tournaments/
-│   ├── list/                # Liste des tournois
-│   ├── new/                 # Création (wizard multi-étapes)
-│   ├── detail/              # Détail public d'un tournoi
-│   └── types/               # Composants par type de tournoi
-│       ├── poules/          #   Format poules (groupes)
-│       ├── finale/          #   Format phase finale
-│       ├── poules-finale/   #   Format combiné
-│       └── shared/          #   Composants partagés (dashboard, games, poules-tab, teams)
-├── admin/                   # Espace administration (accès par jeton)
-│   └── types/
-│       ├── admin-poules/    #   Admin poules
-│       ├── admin-finale/    #   Admin phase finale
-│       ├── admin-poules-finale/ # Admin combiné
-│       └── shared/          #   Paramètres, utilisateurs, créneaux, import/export, suppression
-├── shared/
-│   ├── header/              # En-tête de l'application
-│   ├── header-actions/      # Actions de l'en-tête
-│   ├── role-badge/          # Badge de rôle utilisateur
-│   ├── tournament-header/   # En-tête de tournoi
-│   ├── tournaments-table/   # Tableau de tournois réutilisable
-│   ├── pipes/               # Pipes (statut tournoi)
-│   ├── router/              # Stratégie de titre dynamique
-│   └── services/            # Firebase, Markdown, Transloco, Datepicker
-├── store/                   # État applicatif (NgRx Signals)
-│   ├── tournaments.store    #   Liste des tournois
-│   ├── tournament-detail.store # Détail d'un tournoi
-│   └── poules.store         #   Équipes, séries, créneaux, matchs
-├── testing/                 # Utilitaires de test (providers Transloco)
-├── app.config.ts            # Configuration de l'application
-├── app.routes.ts            # Routes principales
-└── app.ts                   # Composant racine
-
-public/i18n/                 # Traductions (fr, eu, en, es)
-e2e/                         # Tests end-to-end Playwright
-functions/                   # Cloud Functions (projet pnpm distinct)
-```
+- `src/app/tournaments/` : création et consultation des tournois, équipes, phases et matchs
+- `src/app/admin/` : gestion privée des tournois
+- `src/app/shared/` : composants, services et utilitaires partagés
+- `functions/` : Cloud Functions, avec son propre manifeste et fichier de verrouillage pnpm
+- `firestore.rules` : règles d’accès Firestore
+- `public/i18n/` : traductions ; `e2e/` : tests Playwright
 
 ### Routes
 
-| Route                               | Description                               |
-| ----------------------------------- | ----------------------------------------- |
-| `/`                                 | Page d'accueil                            |
-| `/tournaments`                      | Liste des tournois                        |
-| `/tournaments/new`                  | Création de tournoi                       |
-| `/tournaments/:tournamentId`        | Vue publique d'un tournoi                 |
-| `/tournaments/:tournamentId/:token` | Interface admin/organisateur (lien privé) |
+| Route                               | Description                                |
+| ----------------------------------- | ------------------------------------------ |
+| `/`                                 | Page d’accueil                              |
+| `/tournaments`                      | Liste des tournois                          |
+| `/tournaments/new`                  | Création d’un tournoi                       |
+| `/tournaments/:tournamentId`        | Vue publique d’un tournoi                   |
+| `/tournaments/:tournamentId/:token` | Interface privée de gestion du tournoi      |
 
 ## Prérequis
 

@@ -42,7 +42,7 @@
     "@ngrx/signals": "^22.0.1",
     "@primeuix/themes": "^2.0.3",
     "firebase": "^13.4.0",
-    "js-yaml": "^5.5.0",
+    "js-yaml": "^5.5.1",
     "marked": "^18.4.0",
     "ngxtension": "^7.3.1",
     "primeng": "^21.1.10",
